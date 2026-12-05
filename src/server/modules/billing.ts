@@ -121,7 +121,8 @@ export function myOrders(actorIn: Actor | null) {
        (SELECT description FROM order_items WHERE order_id=o.id LIMIT 1) description,
        (SELECT beat_id FROM order_items WHERE order_id=o.id LIMIT 1) beat_id,
        (SELECT b.hue FROM order_items oi JOIN beats b ON b.id=oi.beat_id WHERE oi.order_id=o.id LIMIT 1) hue,
-       (SELECT b.art_seed FROM order_items oi JOIN beats b ON b.id=oi.beat_id WHERE oi.order_id=o.id LIMIT 1) art_seed
+       (SELECT b.art_seed FROM order_items oi JOIN beats b ON b.id=oi.beat_id WHERE oi.order_id=o.id LIMIT 1) art_seed,
+       (SELECT b.cover_asset_id FROM order_items oi JOIN beats b ON b.id=oi.beat_id WHERE oi.order_id=o.id LIMIT 1) cover_asset_id
      FROM orders o WHERE buyer_id=? ORDER BY created_at DESC LIMIT 100`,
     actor.id,
   );

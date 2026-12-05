@@ -404,3 +404,44 @@ test("Studio photos: managers upload (re-encoded, resized, metadata stripped), r
   assert.deepEqual(studio.getStudioPublic(studioId).photos.map((p: any) => p.id), [p1.id]);
   assert.equal(photos.readStudioPhoto("../../etc/passwd", "full"), null);
 });
+
+test("Beat cover art: square WebP, accent hue from the art, draft covers private, replace/remove clean up", async () => {
+  const sharp = (await import("sharp")).default;
+  const covers = await import("../src/server/modules/beat-covers.ts");
+  const draft = catalog.createBeat(producer, { title: "Cover Test", genre: "Afrobeats", bpm: 100, key: "A minor" }).id;
+  // A wide, mostly teal image with EXIF → square 1400px WebP, no metadata, hue taken from the art.
+  const wide = new Uint8Array(await sharp({ create: { width: 2400, height: 1600, channels: 3, background: { r: 20, g: 190, b: 170 } } })
+    .jpeg().withExifMerge({ IFD0: { Make: "TestCam" } }).toBuffer());
+  const r = await covers.setBeatCover(producer, draft, { name: "cover.jpg", type: "image/jpeg", data: wide });
+  assert.ok(r.coverUrl && r.coverThumbUrl);
+  assert.ok(r.hue > 160 && r.hue < 185, `teal hue, got ${r.hue}`);
+  const full = covers.readBeatCover(draft, "full", producer.id)!;
+  const meta = await sharp(full.bytes).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ["webp", 1400, 1400, undefined]);
+  assert.equal((await sharp(covers.readBeatCover(draft, "thumb", producer.id)!.bytes).metadata()).width, 400);
+  // Draft covers are only visible to their producer.
+  assert.equal(covers.readBeatCover(draft, "full", buyerA.id), null);
+  assert.equal(covers.readBeatCover(draft, "full", null), null);
+  // Public beat data carries the cover; published beats serve it to anyone.
+  catalog.setLicenses(producer, draft, [{ tier: "basic", enabled: true, price: 100 }]);
+  catalog.attachBeatAudio(producer, draft, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  await drain();
+  catalog.setBeatStatus(producer, draft, "publish", true);
+  assert.equal(catalog.getBeat(draft, null).coverUrl, r.coverUrl);
+  assert.ok(covers.readBeatCover(draft, "thumb", null)?.isPublic);
+  // Replacing deletes the old files; a grey image keeps the existing hue; removing falls back to generative art.
+  const oldKey = one("SELECT a.object_key FROM beats b JOIN assets a ON a.id=b.cover_asset_id WHERE b.id=?", draft).object_key;
+  const grey = new Uint8Array(await sharp({ create: { width: 800, height: 800, channels: 3, background: "#808080" } }).png().toBuffer());
+  const r2 = await covers.setBeatCover(producer, draft, { name: "grey.png", type: "image/png", data: grey });
+  assert.equal(r2.hue, r.hue);
+  assert.notEqual(r2.coverUrl, r.coverUrl);
+  assert.equal(one("SELECT 1 x FROM assets WHERE object_key=?", oldKey), undefined);
+  covers.removeBeatCover(producer, draft);
+  assert.equal(catalog.getBeat(draft, null).coverUrl, null);
+  assert.equal(covers.readBeatCover(draft, "full", producer.id), null);
+  // Refused: too small, not an image, someone else's beat.
+  const small = new Uint8Array(await sharp({ create: { width: 300, height: 300, channels: 3, background: "#f00" } }).jpeg().toBuffer());
+  await assert.rejects(covers.setBeatCover(producer, draft, { name: "s.jpg", type: "image/jpeg", data: small }), (e: any) => e.status === 400);
+  await assert.rejects(covers.setBeatCover(producer, draft, { name: "x.png", type: "image/png", data: new TextEncoder().encode("nope".repeat(50)) }), (e: any) => e.status === 400);
+  await assert.rejects(covers.setBeatCover(buyerA, draft, { name: "g.png", type: "image/png", data: grey }), (e: any) => e.status === 403);
+});

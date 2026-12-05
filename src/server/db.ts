@@ -36,6 +36,8 @@ function migrate(conn: DatabaseSync) {
     if (!cols.some((c) => c.name === column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
   };
   addColumn("rooms", "active", "INTEGER NOT NULL DEFAULT 1");
+  addColumn("beats", "cover_asset_id", "TEXT REFERENCES assets(id)");
+  addColumn("beats", "cover_thumb_asset_id", "TEXT REFERENCES assets(id)");
 }
 
 // Rows are loosely typed at the SQL boundary; services shape them into typed DTOs.

@@ -6,6 +6,7 @@ import { IconCheck, IconPlus, IconUpload } from "@/components/icons";
 import { api, computePeaks, money, StatusBadge, Tabs, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 import { Waveform } from "@/components/visuals";
 import { TierCard, type TierRow } from "./LicenseEditor";
+import { CoverArtField } from "./CoverArtField";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
 type Tab = "catalog" | "upload" | "licenses" | "sales" | "payouts" | "profile";
@@ -65,7 +66,7 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
             <tr key={b.id}>
               <td>
                 <div className="row" style={{ gap: 12 }}>
-                  <Artwork seed={b.artSeed} hue={b.hue} size={44} radius={10} />
+                  <Artwork seed={b.artSeed} hue={b.hue} size={44} radius={10} src={b.coverThumbUrl} />
                   <div><Link href={`/beats/${b.id}`} style={{ fontWeight: 750 }}>{b.title}</Link><div className="xs muted">{b.genre} · {b.bpm} BPM · {b.key}</div></div>
                 </div>
               </td>
@@ -78,7 +79,7 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
               </td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit</button>}{" "}
-                {b.status === "published" && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Prices & terms</button>}{" "}
+                {b.status === "published" && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit art, prices & terms</button>}{" "}
                 {b.status === "published" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act(b.id, "unpublish")}>Unpublish</button>}
                 {b.status === "unpublished" && <button className="btn btn-sm btn-teal" disabled={busy} onClick={() => act(b.id, "publish")}>Republish</button>}
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => confirm("Archive this beat?") && act(b.id, "archive")}>Archive</button>}
@@ -93,7 +94,7 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
   );
 }
 
-const STEPS = ["Details", "Audio", "Licenses", "Preview", "Publish"];
+const STEPS = ["Details", "Audio & art", "Licenses", "Preview", "Publish"];
 
 function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promise<void>; done: () => void }) {
   const toast = useToast();
@@ -154,7 +155,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
 
   return (
     <div className="card stack lg">
-      {live && <div><div className="eyebrow">Editing a live beat</div><h3 style={{ marginTop: 6 }}>{beat.title} — prices & terms</h3></div>}
+      {live && <div><div className="eyebrow">Editing a live beat</div><h3 style={{ marginTop: 6 }}>{beat.title} — cover art, prices & terms</h3></div>}
       <div className="steps" style={live ? { display: "none" } : undefined}>{STEPS.map((s, i) => <button key={s} className={`step ${i === step ? "on" : ""} ${i < step ? "done" : ""}`} style={{ background: "none", cursor: id || i === 0 ? "pointer" : "default" }} onClick={() => (id || i === 0) && setStep(i)}><i>{i < step ? "✓" : i + 1}</i>{s}</button>)}</div>
 
       {step === 0 && (
@@ -190,12 +191,14 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
               {kind === "stems" && state?.hasStems && <div className="badge ok" style={{ marginTop: 10 }}>Stems uploaded</div>}
             </label>
           ))}
+          {id && state && <div style={{ gridColumn: "1 / -1" }}><CoverArtField beatId={id} seed={state.artSeed} hue={state.hue} coverUrl={state.coverUrl} onChange={async () => { await refreshBeat(); }} /></div>}
           <button className="btn btn-primary" style={{ justifySelf: "start" }} disabled={!state?.hasAudio} onClick={() => setStep(2)}>Continue to licenses</button>
         </div>
       )}
 
       {step === 2 && (
         <div className="stack">
+          {live && id && state && <CoverArtField beatId={id} seed={state.artSeed} hue={state.hue} coverUrl={state.coverUrl} onChange={async () => { await refreshBeat(); await reload(); }} />}
           <p className="muted small">Set a price and the terms for each license you offer. Every saved change becomes a new license version — people who already bought keep exactly the terms they accepted.</p>
           {!tiers ? <div className="muted small">Loading your license defaults…</div> : tiers.map((row, i) => (
             <TierCard key={row.tier} row={row} onChange={(r) => setTiers(tiers.map((x, j) => (j === i ? r : x)))} />
@@ -210,7 +213,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
       {step === 3 && state && (
         <div className="stack">
           <div className="row" style={{ gap: 16 }}>
-            <Artwork seed={state.artSeed} hue={state.hue} size={110} />
+            <Artwork seed={state.artSeed} hue={state.hue} size={110} src={state.coverThumbUrl} />
             <div className="grow stack" style={{ gap: 6 }}>
               <h3>{state.title}</h3>
               <div className="muted small">{state.genre} · {state.bpm} BPM · {state.key}</div>

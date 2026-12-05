@@ -27,13 +27,24 @@ export function PlayerBar() {
     return () => window.removeEventListener("keydown", k);
   }, []);
 
+  // Lock screen / notification controls with the beat's cover art (Media Session API).
+  useEffect(() => {
+    if (!track || typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const art = track.cover ? [{ src: new URL(track.cover, location.origin).href, sizes: "400x400", type: "image/webp" }] : [];
+    navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.subtitle, album: "SoundzRoot", artwork: art });
+    navigator.mediaSession.setActionHandler("play", () => player.toggle());
+    navigator.mediaSession.setActionHandler("pause", () => player.pause());
+    navigator.mediaSession.setActionHandler("previoustrack", () => player.prev());
+    navigator.mediaSession.setActionHandler("nexttrack", () => player.next());
+  }, [track]);
+
   const hue = track?.hue ?? 168;
   return (
     <section className={`playerbar ${track ? "show" : ""}`} aria-label="Audio player" style={{ ["--pb-glow" as any]: `hsl(${hue} 80% 60%)` }}>
       {track && (
         <>
           <div className="pb-track">
-            <Artwork seed={track.artSeed ?? 1} hue={hue} />
+            <Artwork seed={track.artSeed ?? 1} hue={hue} src={track.cover} />
             <div style={{ minWidth: 0 }}>
               {track.href ? <Link href={track.href} className="truncate" style={{ display: "block", fontWeight: 750, fontFamily: "var(--font-display)" }}>{track.title}</Link> : <b className="truncate">{track.title}</b>}
               <div className="muted small truncate">{track.subtitle}</div>

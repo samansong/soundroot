@@ -10,6 +10,7 @@ export interface Track {
   src: string;
   hue: number;
   artSeed?: number;
+  cover?: string | null;
   waveform?: number[] | null;
   href?: string;
   kind?: "beat" | "version";

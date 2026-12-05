@@ -91,7 +91,7 @@ export const searchSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(48).default(12),
 });
 
-const PUBLIC_BEAT_COLS = `b.id, b.title, b.genre, b.mood, b.bpm, b.musical_key, b.hue, b.art_seed, b.status, b.plays,
+const PUBLIC_BEAT_COLS = `b.id, b.title, b.genre, b.mood, b.bpm, b.musical_key, b.hue, b.art_seed, b.cover_asset_id, b.status, b.plays,
   b.sales_count, b.published_at, b.duration_ms, b.waveform_json, b.preview_asset_id, b.description,
   p.id AS producer_id, p.display_name AS producer_name, p.slug AS producer_slug, p.hue AS producer_hue,
   (SELECT MIN(price_minor) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier!='free') AS from_minor,
@@ -120,6 +120,12 @@ export function searchBeats(input: unknown) {
   return { items: rows.map(publicBeat), page: f.page, pageSize: f.pageSize, total, pages: Math.max(1, Math.ceil(total / f.pageSize)) };
 }
 
+/** Cover art URLs; the asset id is in the URL so each new cover gets fresh caches. */
+export const coverUrls = (beatId: string, coverAssetId: string | null | undefined) =>
+  coverAssetId
+    ? { coverUrl: `/api/v1/beats/${beatId}/cover?v=${coverAssetId.slice(0, 8)}`, coverThumbUrl: `/api/v1/beats/${beatId}/cover?size=thumb&v=${coverAssetId.slice(0, 8)}` }
+    : { coverUrl: null, coverThumbUrl: null };
+
 export function publicBeat(b: any) {
   return {
     id: b.id,
@@ -130,6 +136,7 @@ export function publicBeat(b: any) {
     key: b.musical_key,
     hue: b.hue,
     artSeed: b.art_seed,
+    ...coverUrls(b.id, b.cover_asset_id),
     status: b.status,
     plays: b.plays,
     sales: b.sales_count,
@@ -198,7 +205,7 @@ export function ensureProducerProfile(actor: Actor, displayName?: string) {
   return id;
 }
 
-function ownBeat(actor: Actor | null, beatId: string) {
+export function ownBeat(actor: Actor | null, beatId: string) {
   const a = requireRole(actor, "beatmaker");
   const b = one("SELECT b.*, p.user_id FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", beatId);
   if (!b) throw notFound("Beat not found");
@@ -412,6 +419,7 @@ export function myCatalog(actorIn: Actor | null) {
     p.id,
   ).map((b) => ({
     id: b.id, title: b.title, genre: b.genre, bpm: b.bpm, key: b.musical_key, status: b.status, hue: b.hue, artSeed: b.art_seed,
+    ...coverUrls(b.id, b.cover_asset_id),
     fromMinor: b.from_minor, plays: b.plays, sales: b.sales_count, processing: b.processing_status,
     hasAudio: !!b.master_asset_id, hasStems: !!b.stems_asset_id, ownershipDeclared: !!b.ownership_declared_at,
     waveform: b.waveform_json ? JSON.parse(b.waveform_json) : null,

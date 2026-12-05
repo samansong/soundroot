@@ -21,9 +21,9 @@ export default async function BeatPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="page stack xl">
       <section className="beat-hero fade-up">
-        <div className="backdrop" aria-hidden><ArtworkSvg seed={beat.artSeed} hue={beat.hue} /></div>
+        <div className="backdrop" aria-hidden>{beat.coverThumbUrl ? <img src={beat.coverThumbUrl} alt="" /> : <ArtworkSvg seed={beat.artSeed} hue={beat.hue} />}</div>
         <div className="beat-hero-grid">
-          <Artwork seed={beat.artSeed} hue={beat.hue} radius={22} className="" />
+          <Artwork seed={beat.artSeed} hue={beat.hue} radius={22} className="" src={beat.coverUrl} alt={`${beat.title} cover art`} />
           <div className="stack" style={{ gap: 14 }}>
             <div className="row wrap" style={{ gap: 8 }}>
               <span className="eyebrow">{beat.genre}</span>

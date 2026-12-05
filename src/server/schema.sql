@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS beats (
   master_asset_id TEXT REFERENCES assets(id),
   preview_asset_id TEXT REFERENCES assets(id),
   stems_asset_id TEXT REFERENCES assets(id),
+  cover_asset_id TEXT REFERENCES assets(id),        -- producer-uploaded cover art (square WebP); null = generative art
+  cover_thumb_asset_id TEXT REFERENCES assets(id),
   waveform_json TEXT,
   duration_ms INTEGER,
   processing_status TEXT NOT NULL DEFAULT 'none' CHECK (processing_status IN ('none','queued','processing','ready','failed')),

@@ -8,13 +8,14 @@ import { Waveform } from "./visuals";
 
 export interface BeatLite {
   id: string; title: string; genre: string; mood?: string; bpm: number; key: string; hue: number; artSeed: number;
+  coverUrl?: string | null; coverThumbUrl?: string | null;
   waveform: number[] | null; previewUrl: string | null; fromMinor: number | null; hasFree?: boolean; status?: string;
   producer: { name: string; slug: string };
 }
 
 export const beatTrack = (b: BeatLite): Track => ({
   id: b.id, title: b.title, subtitle: `${b.producer.name} · ${b.genre} · ${b.bpm} BPM`, src: `${b.previewUrl}?play=1`,
-  hue: b.hue, artSeed: b.artSeed, waveform: b.waveform, href: `/beats/${b.id}`, kind: "beat",
+  hue: b.hue, artSeed: b.artSeed, cover: b.coverThumbUrl ?? null, waveform: b.waveform, href: `/beats/${b.id}`, kind: "beat",
 });
 
 export function useIsPlaying(id: string) {
@@ -46,7 +47,7 @@ export function BeatCard({ beat, queue, index = 0 }: { beat: BeatLite; queue?: B
   const { current, playing } = useIsPlaying(beat.id);
   return (
     <Link href={`/beats/${beat.id}`} className={`beat-card fade-up ${current ? "playing" : ""}`} style={{ ["--glow" as any]: `hsl(${beat.hue} 80% 55% / .55)`, animationDelay: `${index * 45}ms` }}>
-      <Artwork seed={beat.artSeed} hue={beat.hue}>
+      <Artwork seed={beat.artSeed} hue={beat.hue} src={beat.coverThumbUrl} alt={`${beat.title} cover art`}>
         <div className={`art-play ${current ? "show" : ""}`}><PlayButton beat={beat} queue={queue} /></div>
       </Artwork>
       <div className="meta">
@@ -71,7 +72,7 @@ export function BeatRow({ beat, queue, index }: { beat: BeatLite; queue?: BeatLi
   return (
     <div className={`beat-row ${current ? "playing" : ""}`} style={{ ["--glow" as any]: `hsl(${beat.hue} 80% 55%)` }}>
       <span className="idx">{current ? <Eq paused={!playing} /> : String(index + 1).padStart(2, "0")}</span>
-      <Artwork seed={beat.artSeed} hue={beat.hue} size={56}>
+      <Artwork seed={beat.artSeed} hue={beat.hue} size={56} src={beat.coverThumbUrl}>
         <div className={`art-play ${current ? "show" : ""}`}><PlayButton beat={beat} queue={queue} size={34} /></div>
       </Artwork>
       <Link href={`/beats/${beat.id}`} style={{ minWidth: 0 }}>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { coverUrls } from "@/server/modules/catalog";
 import { redirect } from "next/navigation";
 import { myOrders } from "@/server/modules/billing";
 import { myBookings } from "@/server/modules/studio";
@@ -27,7 +28,7 @@ export default async function LibraryPage() {
           <div className="grid cols-2">
             {beatOrders.map((o) => (
               <Link key={o.id} href={`/orders/${o.id}`} className="card tight row" style={{ gap: 14 }}>
-                <Artwork seed={o.art_seed ?? 1} hue={o.hue ?? 168} size={64} />
+                <Artwork seed={o.art_seed ?? 1} hue={o.hue ?? 168} size={64} src={o.beat_id ? coverUrls(o.beat_id, o.cover_asset_id).coverThumbUrl : null} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div className="truncate" style={{ fontWeight: 750 }}>{o.description}</div>
                   <div className="muted xs">{o.reference} · {new Date(o.created_at).toLocaleDateString()}</div>

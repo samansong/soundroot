@@ -91,10 +91,11 @@ export const ArtworkSvg = memo(function ArtworkSvg({ seed, hue, variant }: { see
   );
 });
 
-export function Artwork({ seed, hue, size, className = "", children, radius }: { seed: number; hue: number; size?: number | string; className?: string; children?: React.ReactNode; radius?: number }) {
+/** Cover art: the producer's uploaded image when there is one, otherwise deterministic generative art. */
+export function Artwork({ seed, hue, size, className = "", children, radius, src, alt = "" }: { seed: number; hue: number; size?: number | string; className?: string; children?: React.ReactNode; radius?: number; src?: string | null; alt?: string }) {
   return (
     <div className={`art ${className}`} style={{ width: size, borderRadius: radius }}>
-      <ArtworkSvg seed={seed} hue={hue} />
+      {src ? <img src={src} alt={alt} loading="lazy" decoding="async" /> : <ArtworkSvg seed={seed} hue={hue} />}
       {children}
     </div>
   );
