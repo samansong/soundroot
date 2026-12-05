@@ -64,3 +64,8 @@ export function Logo({ size = 30 }: { size?: number }) {
     </svg>
   );
 }
+export const IconTrash = I(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />);
+export const IconStar = I(<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" />);
+export const IconChevronLeft = I(<path d="M15 5l-7 7 7 7" />);
+export const IconChevronRight = I(<path d="M9 5l7 7-7 7" />);
+export const IconImage = I(<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 9" /></>);

@@ -5,6 +5,7 @@ import { ArtworkSvg } from "@/components/Artwork";
 import { IconPin } from "@/components/icons";
 import { money } from "@/lib/format";
 import { BookingWidget } from "./BookingWidget";
+import { Gallery } from "./Gallery";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   try { return { title: getStudioPublic((await params).slug).name }; } catch { return { title: "Studio" }; }
@@ -17,16 +18,19 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
   const actor = await getActor();
   return (
     <div className="page stack xl">
-      <section className="beat-hero fade-up" style={{ minHeight: 280, display: "grid", alignContent: "end" }}>
-        <div className="backdrop" aria-hidden style={{ opacity: 0.7 }}><ArtworkSvg seed={s.name.length * 13} hue={s.hue} variant={1} /></div>
+      <section className={`beat-hero fade-up ${s.photos.length ? "studio-hero-photo" : ""}`} style={{ minHeight: s.photos.length ? 340 : 280, display: "grid", alignContent: "end" }}>
+        {s.photos.length
+          ? <><img className="studio-hero-img" src={s.photos[0].url} alt="" aria-hidden /><div className="studio-hero-veil" aria-hidden /></>
+          : <div className="backdrop" aria-hidden style={{ opacity: 0.7 }}><ArtworkSvg seed={s.name.length * 13} hue={s.hue} variant={1} /></div>}
         <div className="eyebrow">Studio</div>
         <h1 style={{ fontSize: "clamp(2.4rem, 5vw, 4rem)", marginTop: 8 }}>{s.name}</h1>
         <div className="row wrap text-2" style={{ marginTop: 10, gap: 16 }}>
-          <span className="row" style={{ gap: 6 }}><IconPin width={16} />{s.address}</span>
+          {(s.address || s.city) && <span className="row" style={{ gap: 6 }}><IconPin width={16} />{s.address || s.city}</span>}
           <span>Open {s.openHour}:00–{s.closeHour}:00 ({s.timezone})</span>
           <span>{s.depositPct}% deposit to confirm</span>
         </div>
       </section>
+      <Gallery photos={s.photos} name={s.name} />
       <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(320px, 440px)", gap: 24, alignItems: "start" }}>
         <div className="stack lg">
           <div className="card flat stack">

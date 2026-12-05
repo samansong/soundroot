@@ -448,3 +448,17 @@ CREATE TABLE IF NOT EXISTS license_templates (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (producer_id, tier)
 );
+
+-- Studio gallery. Images are re-encoded on upload (resized, EXIF/GPS stripped); position 0 is the cover.
+CREATE TABLE IF NOT EXISTS studio_photos (
+  id TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL REFERENCES studios(id) ON DELETE CASCADE,
+  asset_id TEXT NOT NULL REFERENCES assets(id),
+  thumb_asset_id TEXT NOT NULL REFERENCES assets(id),
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  caption TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS studio_photos_studio ON studio_photos(studio_id, position);

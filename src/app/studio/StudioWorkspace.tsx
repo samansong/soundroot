@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconDownload, IconPlus } from "@/components/icons";
 import { api, Avatar, Modal, money, StatusBadge, Tabs, useAsync, useToast } from "@/components/ui";
+import { StudioPhotos } from "./StudioPhotos";
 
 type TabKey = "overview" | "calendar" | "clients" | "projects" | "payments" | "team" | "settings";
 interface Props { studios: { id: string; name: string; role: string }[]; studioId: string; role: string; canFinance: boolean; initialTab?: string; me: string }
@@ -497,6 +498,7 @@ function Team({ studioId, isOwner, me }: { studioId: string; isOwner: boolean; m
 /** Shown to managers until the studio's public profile is filled in. */
 function SetupChecklist({ studio, onOpen }: { studio: any; onOpen: () => void }) {
   const steps = [
+    { done: (studio.photos?.length ?? 0) >= 3, label: "Add at least 3 photos of your studio" },
     { done: studio.description.trim().length >= 40, label: "Describe your studio (gear, sound, vibe)" },
     { done: !!studio.address.trim(), label: "Add your address so artists can find you" },
     { done: studio.services.length > 1 || (studio.services[0] && studio.services[0].name !== "Recording session (2h)"), label: "Set your services and rates" },
@@ -541,6 +543,7 @@ function Settings({ studio, studioId, reload }: { studio: any; studioId: string;
   return (
     <div className="settings-grid">
       <div className="stack lg">
+        <StudioPhotos studioId={studioId} onChange={reload} />
         <div className="card stack">
           <div className="row between wrap"><h3>Studio profile</h3><Link href={`/studios/${studio.slug}`} className="small" style={{ color: "var(--gold)", fontWeight: 700 }}>View public page ↗</Link></div>
           <div className="hue-preview" style={{ background: `linear-gradient(120deg, hsl(${f.hue} 70% 32%), hsl(${(f.hue + 50) % 360} 75% 45%) 55%, hsl(${(f.hue + 110) % 360} 70% 30%))` }} aria-hidden />

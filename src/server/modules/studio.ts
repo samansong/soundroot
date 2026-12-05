@@ -8,6 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { bps, BOOKING_COMMISSION_BPS, formatMoney } from "../money.ts";
 import { createBookingOrderTx } from "./billing.ts";
+import { studioPhotos } from "./studio-photos.ts";
 import { registerSweep } from "../queue.ts";
 import { localDate, localTime, zonedToUtc } from "../tz.ts";
 
@@ -21,7 +22,8 @@ export function listStudios(q?: string) {
     `SELECT s.id, s.name, s.slug, s.tagline, s.city, s.hue, s.deposit_pct,
        (SELECT MIN(rate_minor * 60 / duration_min) FROM services WHERE studio_id=s.id AND active=1) from_hourly_minor,
        (SELECT COUNT(*) FROM rooms WHERE studio_id=s.id AND active=1) rooms,
-       (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT name FROM services WHERE studio_id=s.id AND active=1 LIMIT 3)) services
+       (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT name FROM services WHERE studio_id=s.id AND active=1 LIMIT 3)) services,
+       (SELECT id FROM studio_photos WHERE studio_id=s.id ORDER BY position, created_at LIMIT 1) cover_photo_id
      FROM studios s WHERE s.name LIKE ? OR s.city LIKE ? OR s.tagline LIKE ? ORDER BY s.name`,
     like, like, like,
   );
@@ -33,6 +35,7 @@ export function getStudioPublic(idOrSlug: string) {
   return {
     id: s.id, name: s.name, slug: s.slug, tagline: s.tagline, description: s.description, city: s.city, address: s.address,
     timezone: s.timezone, openHour: s.open_hour, closeHour: s.close_hour, depositPct: s.deposit_pct, cancellationPolicy: s.cancellation_policy, hue: s.hue,
+    photos: studioPhotos(s.id),
     rooms: all("SELECT id, name, capacity, description FROM rooms WHERE studio_id=? AND active=1 ORDER BY name", s.id),
     services: all("SELECT id, name, description, duration_min, rate_minor FROM services WHERE studio_id=? AND active=1 ORDER BY rate_minor", s.id),
     engineers: all(

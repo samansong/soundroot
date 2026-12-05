@@ -80,7 +80,7 @@ export default async function Home() {
         <div className="grid cols-3">
           {studios.map((s, i) => (
             <Link key={s.id} href={`/studios/${s.slug}`} className="card studio-card">
-              <div className="studio-cover"><ArtworkSvg seed={i * 31 + 7} hue={s.hue} variant={i % 2 ? 2 : 1} /></div>
+              <div className="studio-cover">{s.cover_photo_id ? <img src={`/api/v1/studio-photos/${s.cover_photo_id}?size=thumb`} alt="" loading="lazy" /> : <ArtworkSvg seed={i * 31 + 7} hue={s.hue} variant={i % 2 ? 2 : 1} />}</div>
               <div className="studio-body">
                 <h3>{s.name}</h3>
                 <span className="muted small row" style={{ gap: 6 }}><IconPin width={14} />{s.city}</span>

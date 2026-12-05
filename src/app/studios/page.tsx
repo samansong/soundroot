@@ -22,7 +22,7 @@ export default async function StudiosPage({ searchParams }: { searchParams: Prom
       <div className="grid cols-3">
         {studios.map((s, i) => (
           <Link key={s.id} href={`/studios/${s.slug}`} className="card studio-card fade-up" style={{ animationDelay: `${i * 60}ms` }}>
-            <div className="studio-cover"><ArtworkSvg seed={i * 31 + 7} hue={s.hue} variant={i % 2 ? 2 : 1} /></div>
+            <div className="studio-cover">{s.cover_photo_id ? <img src={`/api/v1/studio-photos/${s.cover_photo_id}?size=thumb`} alt="" loading="lazy" /> : <ArtworkSvg seed={i * 31 + 7} hue={s.hue} variant={i % 2 ? 2 : 1} />}</div>
             <div className="studio-body">
               <div className="row between"><h3>{s.name}</h3>{s.from_hourly_minor && <span className="gold small" style={{ fontWeight: 800 }}>from GHS {Math.round(s.from_hourly_minor / 100)}/h</span>}</div>
               <span className="muted small row" style={{ gap: 6 }}><IconPin width={14} />{s.city} · {s.rooms} room{s.rooms === 1 ? "" : "s"}</span>

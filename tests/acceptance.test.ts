@@ -365,3 +365,42 @@ test("License editing: producer defaults pre-fill new beats; price/terms edits m
   rejects(() => catalog.setLicenses(mk("other-prod@test.dev", ["beatmaker"]), b2, [{ tier: "basic", enabled: true, price: 1 }]), 403);
   assert.throws(() => catalog.setLicenses(producer, b2, [{ tier: "basic", enabled: true, price: 180, terms: { ...terms, includedFiles: [] } }]));
 });
+
+test("Studio photos: managers upload (re-encoded, resized, metadata stripped), reorder, caption, delete; others can't", async () => {
+  const sharp = (await import("sharp")).default;
+  const photos = await import("../src/server/modules/studio-photos.ts");
+  // A large JPEG carrying EXIF (incl. GPS-style metadata) and a rotation flag.
+  const big = new Uint8Array(await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: 200, g: 120, b: 40 } } })
+    .jpeg().withExifMerge({ IFD0: { Make: "TestCam", Model: "X" } }).toBuffer());
+  const p1 = await photos.addStudioPhoto(owner, studioId, { name: "live-room.jpg", type: "image/jpeg", data: big }, "Live room");
+  assert.equal(p1.width, 2000); // resized to fit 2000px
+  assert.equal(p1.height, 1333);
+  const stored = photos.readStudioPhoto(p1.id, "full")!;
+  const meta = await sharp(stored).metadata();
+  assert.equal(meta.format, "webp");
+  assert.equal(meta.exif, undefined); // metadata stripped
+  assert.ok((await sharp(photos.readStudioPhoto(p1.id, "thumb")!).metadata()).width! <= 720);
+  const png = new Uint8Array(await sharp({ create: { width: 800, height: 600, channels: 3, background: "#123456" } }).png().toBuffer());
+  const p2 = await photos.addStudioPhoto(owner, studioId, { name: "booth.png", type: "image/png", data: png });
+  // Not images, too small, or not a manager → refused.
+  await assert.rejects(photos.addStudioPhoto(owner, studioId, { name: "x.jpg", type: "image/jpeg", data: new TextEncoder().encode("<?php echo 1; ?>".repeat(20)) }), (e: any) => e.status === 400);
+  const tiny = new Uint8Array(await sharp({ create: { width: 100, height: 100, channels: 3, background: "#000" } }).jpeg().toBuffer());
+  await assert.rejects(photos.addStudioPhoto(owner, studioId, { name: "t.jpg", type: "image/jpeg", data: tiny }), (e: any) => e.status === 400);
+  await assert.rejects(photos.addStudioPhoto(eng, studioId, { name: "b.png", type: "image/png", data: png }), (e: any) => e.status === 403);
+  await assert.rejects(photos.addStudioPhoto(ownerB, studioId, { name: "b.png", type: "image/png", data: png }), (e: any) => e.status === 403);
+  // Public studio data lists them in order; make the second the cover; caption it.
+  assert.deepEqual(studio.getStudioPublic(studioId).photos.map((p: any) => p.id), [p1.id, p2.id]);
+  photos.updateStudioPhoto(owner, studioId, p2.id, { move: "cover", caption: "Vocal booth" });
+  const after = studio.getStudioPublic(studioId).photos;
+  assert.deepEqual(after.map((p: any) => p.id), [p2.id, p1.id]);
+  assert.equal(after[0].caption, "Vocal booth");
+  assert.equal(studio.listStudios().find((s: any) => s.id === studioId)!.cover_photo_id, p2.id);
+  rejects(() => photos.updateStudioPhoto(ownerB, studioId, p2.id, { move: "left" }), 403);
+  // Delete removes the record and its files; the gallery re-packs.
+  const key = one("SELECT a.object_key FROM studio_photos sp JOIN assets a ON a.id=sp.asset_id WHERE sp.id=?", p2.id).object_key;
+  photos.deleteStudioPhoto(owner, studioId, p2.id);
+  assert.equal(photos.readStudioPhoto(p2.id, "full"), null);
+  assert.equal(one("SELECT 1 x FROM assets WHERE object_key=?", key), undefined);
+  assert.deepEqual(studio.getStudioPublic(studioId).photos.map((p: any) => p.id), [p1.id]);
+  assert.equal(photos.readStudioPhoto("../../etc/passwd", "full"), null);
+});
