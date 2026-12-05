@@ -140,7 +140,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   studio_id TEXT NOT NULL REFERENCES studios(id),
   name TEXT NOT NULL,
   capacity INTEGER NOT NULL DEFAULT 4,
-  description TEXT NOT NULL DEFAULT ''
+  description TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS services (
@@ -435,4 +436,15 @@ CREATE TABLE IF NOT EXISTS email_prefs (
   enabled INTEGER NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, category)
+);
+
+-- A producer's default license offer per tier (price + terms), used to pre-fill new beats.
+CREATE TABLE IF NOT EXISTS license_templates (
+  producer_id TEXT NOT NULL REFERENCES producer_profiles(id) ON DELETE CASCADE,
+  tier TEXT NOT NULL CHECK (tier IN ('free','basic','premium','unlimited','exclusive')),
+  enabled INTEGER NOT NULL DEFAULT 1,
+  price_minor INTEGER NOT NULL CHECK (price_minor >= 0),
+  terms_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (producer_id, tier)
 );

@@ -51,6 +51,7 @@ export function StudioWorkspace({ studios, studioId, role, canFinance, initialTa
       </header>
       <Tabs value={tab} onChange={go} items={tabs} />
 
+      {tab === "overview" && manager && <SetupChecklist studio={s} onOpen={() => go("settings")} />}
       {tab === "overview" && <Overview ws={ws} open={setBookingId} />}
       {tab === "calendar" && <Calendar studioId={studioId} open={setBookingId} />}
       {tab === "clients" && <Clients studioId={studioId} canFinance={canFinance} />}
@@ -493,31 +494,149 @@ function Team({ studioId, isOwner, me }: { studioId: string; isOwner: boolean; m
   );
 }
 
+/** Shown to managers until the studio's public profile is filled in. */
+function SetupChecklist({ studio, onOpen }: { studio: any; onOpen: () => void }) {
+  const steps = [
+    { done: studio.description.trim().length >= 40, label: "Describe your studio (gear, sound, vibe)" },
+    { done: !!studio.address.trim(), label: "Add your address so artists can find you" },
+    { done: studio.services.length > 1 || (studio.services[0] && studio.services[0].name !== "Recording session (2h)"), label: "Set your services and rates" },
+    { done: studio.rooms.length > 1 || (studio.rooms[0] && studio.rooms[0].name !== "Studio A"), label: "Name and describe your rooms" },
+  ];
+  const left = steps.filter((x) => !x.done).length;
+  if (!left) return null;
+  return (
+    <div className="card setup-card stack">
+      <div className="row between wrap">
+        <div><div className="eyebrow">Finish setting up</div><h3 style={{ marginTop: 6 }}>Make {studio.name} ready for bookings</h3></div>
+        <button className="btn btn-primary btn-sm" onClick={onOpen}>Edit studio profile</button>
+      </div>
+      <ul className="setup-list">
+        {steps.map((x) => <li key={x.label} className={x.done ? "done" : ""}><i>{x.done ? "✓" : ""}</i><span>{x.label}</span></li>)}
+      </ul>
+    </div>
+  );
+}
+
+type Room = { id?: string; name: string; capacity: number; description: string; active: boolean };
+type Service = { id?: string; name: string; description: string; duration_min: number; rate_minor: number; active: boolean };
+
 function Settings({ studio, studioId, reload }: { studio: any; studioId: string; reload: () => void }) {
-  const [f, setF] = useState({ tagline: studio.tagline, description: studio.description, openHour: studio.openHour, closeHour: studio.closeHour, depositPct: studio.depositPct, cancellationPolicy: studio.cancellationPolicy });
+  const [f, setF] = useState({
+    name: studio.name, tagline: studio.tagline, city: studio.city, address: studio.address, description: studio.description, hue: studio.hue,
+    openHour: studio.openHour, closeHour: studio.closeHour, depositPct: studio.depositPct, cancellationPolicy: studio.cancellationPolicy,
+  });
+  const [cat, setCat] = useState<{ rooms: Room[]; services: Service[] } | null>(null);
   const [bo, setBo] = useState({ date: today(studio.timezone), reason: "" });
   const { busy, run } = useAsync();
+  const loadCat = useCallback(() => api(`/api/v1/studio/${studioId}/catalog`).then(setCat), [studioId]);
+  useEffect(() => { void loadCat(); }, [loadCat]);
+  const save = (msg: string) => run(async () => { await api(`/api/v1/studio/${studioId}`, { method: "PATCH", json: f }); reload(); }, msg);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: ["openHour", "closeHour", "depositPct", "hue"].includes(k) ? Number(e.target.value) : e.target.value });
+  const saveRoom = (r: Room) => run(async () => { await api(`/api/v1/studio/${studioId}/rooms`, { method: "POST", json: r }); await loadCat(); reload(); }, r.id ? "Room saved" : "Room added");
+  const saveService = (sv: Service) => run(async () => {
+    await api(`/api/v1/studio/${studioId}/services`, { method: "POST", json: { id: sv.id, name: sv.name, description: sv.description, durationMin: sv.duration_min, rate: sv.rate_minor / 100, active: sv.active } });
+    await loadCat(); reload();
+  }, sv.id ? "Service saved" : "Service added");
+
   return (
-    <div className="grid cols-2" style={{ alignItems: "start" }}>
-      <div className="card stack">
-        <h3>Public profile & booking rules</h3>
-        <label className="label">Tagline<input className="input" value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} /></label>
-        <label className="label">Description<textarea className="textarea" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
-        <div className="field-row">
-          <label className="label">Opens<input className="input" type="number" min={0} max={23} value={f.openHour} onChange={(e) => setF({ ...f, openHour: Number(e.target.value) })} /></label>
-          <label className="label">Closes<input className="input" type="number" min={1} max={24} value={f.closeHour} onChange={(e) => setF({ ...f, closeHour: Number(e.target.value) })} /></label>
-          <label className="label">Deposit %<input className="input" type="number" min={0} max={100} value={f.depositPct} onChange={(e) => setF({ ...f, depositPct: Number(e.target.value) })} /></label>
+    <div className="settings-grid">
+      <div className="stack lg">
+        <div className="card stack">
+          <div className="row between wrap"><h3>Studio profile</h3><Link href={`/studios/${studio.slug}`} className="small" style={{ color: "var(--gold)", fontWeight: 700 }}>View public page ↗</Link></div>
+          <div className="hue-preview" style={{ background: `linear-gradient(120deg, hsl(${f.hue} 70% 32%), hsl(${(f.hue + 50) % 360} 75% 45%) 55%, hsl(${(f.hue + 110) % 360} 70% 30%))` }} aria-hidden />
+          <label className="label">Brand colour<input className="hue-range" type="range" min={0} max={359} value={f.hue} onChange={set("hue")} aria-label="Brand colour hue" /></label>
+          <label className="label">Studio name<input className="input" maxLength={80} value={f.name} onChange={set("name")} /></label>
+          <label className="label">Tagline<input className="input" maxLength={120} value={f.tagline} onChange={set("tagline")} placeholder="Recording · Mixing · Mastering in East Legon" /></label>
+          <div className="field-row">
+            <label className="label">City<input className="input" maxLength={60} value={f.city} onChange={set("city")} /></label>
+            <label className="label">Address<input className="input" maxLength={200} value={f.address} onChange={set("address")} placeholder="Street, area, landmark" /></label>
+          </div>
+          <label className="label">About the studio<textarea className="textarea" maxLength={1500} rows={5} value={f.description} onChange={set("description")} placeholder="Your sound, your gear, who you've worked with, what makes a session here special…" /></label>
+          <span className="xs muted">{f.description.length}/1500</span>
+          <button className="btn btn-teal" style={{ justifySelf: "start" }} disabled={busy || f.name.trim().length < 2} onClick={() => save("Studio profile saved")}>Save profile</button>
         </div>
-        <label className="label">Cancellation policy<textarea className="textarea" value={f.cancellationPolicy} onChange={(e) => setF({ ...f, cancellationPolicy: e.target.value })} /></label>
-        <span className="xs muted">Timezone: {studio.timezone}</span>
-        <button className="btn btn-teal" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api(`/api/v1/studio/${studioId}`, { method: "PATCH", json: f }); reload(); }, "Settings saved")}>Save settings</button>
+
+        <div className="card stack">
+          <h3>Booking rules</h3>
+          <div className="field-row">
+            <label className="label">Opens (hour)<input className="input" type="number" min={0} max={23} value={f.openHour} onChange={set("openHour")} /></label>
+            <label className="label">Closes (hour)<input className="input" type="number" min={1} max={24} value={f.closeHour} onChange={set("closeHour")} /></label>
+            <label className="label">Deposit %<input className="input" type="number" min={0} max={100} value={f.depositPct} onChange={set("depositPct")} /></label>
+          </div>
+          <label className="label">Cancellation policy<textarea className="textarea" maxLength={800} value={f.cancellationPolicy} onChange={set("cancellationPolicy")} /></label>
+          <span className="xs muted">Times are in {studio.timezone}.</span>
+          <button className="btn btn-teal" style={{ justifySelf: "start" }} disabled={busy} onClick={() => save("Booking rules saved")}>Save rules</button>
+        </div>
       </div>
-      <div className="card stack">
-        <h3>Blackout a day</h3>
-        <p className="muted small">Holidays, maintenance or private sessions — removes the day from public availability.</p>
-        <input className="input" type="date" value={bo.date} onChange={(e) => setBo({ ...bo, date: e.target.value })} />
-        <input className="input" placeholder="Reason (e.g. Independence Day)" value={bo.reason} onChange={(e) => setBo({ ...bo, reason: e.target.value })} />
-        <button className="btn btn-sm" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api(`/api/v1/studio/${studioId}/blackouts`, { method: "POST", json: { startsAt: new Date(bo.date + "T00:00:00Z").toISOString(), endsAt: new Date(bo.date + "T23:59:00Z").toISOString(), reason: bo.reason } }); }, "Blackout added")}>Add blackout</button>
+
+      <div className="stack lg">
+        <div className="card stack">
+          <h3>Services & rates</h3>
+          <p className="muted small">What artists can book. Rate changes apply to new bookings only.</p>
+          {!cat ? <div className="muted small">Loading…</div> : cat.services.map((sv) => <ServiceRow key={sv.id} initial={sv} busy={busy} onSave={saveService} />)}
+          <ServiceRow initial={{ name: "", description: "", duration_min: 120, rate_minor: 40000, active: true }} busy={busy} onSave={saveService} isNew />
+        </div>
+
+        <div className="card stack">
+          <h3>Rooms</h3>
+          {!cat ? <div className="muted small">Loading…</div> : cat.rooms.map((r) => <RoomRow key={r.id} initial={r} busy={busy} onSave={saveRoom} />)}
+          <RoomRow initial={{ name: "", capacity: 4, description: "", active: true }} busy={busy} onSave={saveRoom} isNew />
+        </div>
+
+        <div className="card stack">
+          <h3>Blackout a day</h3>
+          <p className="muted small">Holidays, maintenance or private sessions — removes the day from public availability.</p>
+          <input className="input" type="date" value={bo.date} onChange={(e) => setBo({ ...bo, date: e.target.value })} />
+          <input className="input" placeholder="Reason (e.g. Independence Day)" value={bo.reason} onChange={(e) => setBo({ ...bo, reason: e.target.value })} />
+          <button className="btn btn-sm" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api(`/api/v1/studio/${studioId}/blackouts`, { method: "POST", json: { startsAt: new Date(bo.date + "T00:00:00Z").toISOString(), endsAt: new Date(bo.date + "T23:59:00Z").toISOString(), reason: bo.reason } }); }, "Blackout added")}>Add blackout</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ServiceRow({ initial, busy, onSave, isNew }: { initial: Service; busy: boolean; onSave: (s: Service) => void; isNew?: boolean }) {
+  const [v, setV] = useState(initial);
+  const [open, setOpen] = useState(!isNew);
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+  if (isNew && !open) return <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen(true)}><IconPlus />Add a service</button>;
+  return (
+    <div className={`item-row ${v.active ? "" : "inactive"}`}>
+      <label className="label">Service name<input className="input" maxLength={80} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Mixing (per song)" /></label>
+      <div className="field-row">
+        <label className="label">Length (minutes)<input className="input" type="number" min={15} step={15} value={v.duration_min} onChange={(e) => setV({ ...v, duration_min: Number(e.target.value) })} /></label>
+        <label className="label">Rate (GHS)<input className="input" type="number" min={1} value={v.rate_minor / 100} onChange={(e) => setV({ ...v, rate_minor: Math.round(Number(e.target.value) * 100) })} /></label>
+      </div>
+      <label className="label">Description<input className="input" maxLength={300} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} placeholder="What's included" /></label>
+      <div className="row wrap between">
+        {!isNew ? <label className="check small"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />Bookable</label> : <span />}
+        <div className="row">
+          {isNew && <button className="btn btn-sm btn-ghost" onClick={() => { setV(initial); setOpen(false); }}>Cancel</button>}
+          <button className="btn btn-sm btn-teal" disabled={busy || v.name.trim().length < 2 || (!isNew && !dirty)} onClick={() => { onSave(v); if (isNew) { setV(initial); setOpen(false); } }}>{isNew ? "Add service" : "Save"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RoomRow({ initial, busy, onSave, isNew }: { initial: Room; busy: boolean; onSave: (r: Room) => void; isNew?: boolean }) {
+  const [v, setV] = useState(initial);
+  const [open, setOpen] = useState(!isNew);
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+  if (isNew && !open) return <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => setOpen(true)}><IconPlus />Add a room</button>;
+  return (
+    <div className={`item-row ${v.active ? "" : "inactive"}`}>
+      <div className="field-row">
+        <label className="label">Room name<input className="input" maxLength={60} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Booth B — Vocals" /></label>
+        <label className="label">Capacity<input className="input" type="number" min={1} max={200} value={v.capacity} onChange={(e) => setV({ ...v, capacity: Number(e.target.value) })} /></label>
+      </div>
+      <label className="label">Description<input className="input" maxLength={300} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} placeholder="Console, mics, instruments…" /></label>
+      <div className="row wrap between">
+        {!isNew ? <label className="check small"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />Bookable</label> : <span />}
+        <div className="row">
+          {isNew && <button className="btn btn-sm btn-ghost" onClick={() => { setV(initial); setOpen(false); }}>Cancel</button>}
+          <button className="btn btn-sm btn-teal" disabled={busy || !v.name.trim() || (!isNew && !dirty)} onClick={() => { onSave(v); if (isNew) { setV(initial); setOpen(false); } }}>{isNew ? "Add room" : "Save"}</button>
+        </div>
       </div>
     </div>
   );

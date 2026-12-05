@@ -20,7 +20,7 @@ export function listStudios(q?: string) {
   return all(
     `SELECT s.id, s.name, s.slug, s.tagline, s.city, s.hue, s.deposit_pct,
        (SELECT MIN(rate_minor * 60 / duration_min) FROM services WHERE studio_id=s.id AND active=1) from_hourly_minor,
-       (SELECT COUNT(*) FROM rooms WHERE studio_id=s.id) rooms,
+       (SELECT COUNT(*) FROM rooms WHERE studio_id=s.id AND active=1) rooms,
        (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT name FROM services WHERE studio_id=s.id AND active=1 LIMIT 3)) services
      FROM studios s WHERE s.name LIKE ? OR s.city LIKE ? OR s.tagline LIKE ? ORDER BY s.name`,
     like, like, like,
@@ -33,7 +33,7 @@ export function getStudioPublic(idOrSlug: string) {
   return {
     id: s.id, name: s.name, slug: s.slug, tagline: s.tagline, description: s.description, city: s.city, address: s.address,
     timezone: s.timezone, openHour: s.open_hour, closeHour: s.close_hour, depositPct: s.deposit_pct, cancellationPolicy: s.cancellation_policy, hue: s.hue,
-    rooms: all("SELECT id, name, capacity, description FROM rooms WHERE studio_id=?", s.id),
+    rooms: all("SELECT id, name, capacity, description FROM rooms WHERE studio_id=? AND active=1 ORDER BY name", s.id),
     services: all("SELECT id, name, description, duration_min, rate_minor FROM services WHERE studio_id=? AND active=1 ORDER BY rate_minor", s.id),
     engineers: all(
       "SELECT u.id, u.name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.studio_id=? AND m.revoked_at IS NULL AND m.role IN ('engineer','owner')",
@@ -54,7 +54,7 @@ export function availability(studioId: string, input: unknown) {
   if (!s) throw notFound();
   const svc = one("SELECT * FROM services WHERE id=? AND studio_id=? AND active=1", serviceId, studioId);
   if (!svc) throw notFound("Service not found");
-  const rooms = roomId ? all("SELECT id, name FROM rooms WHERE id=? AND studio_id=?", roomId, studioId) : all("SELECT id, name FROM rooms WHERE studio_id=?", studioId);
+  const rooms = roomId ? all("SELECT id, name FROM rooms WHERE id=? AND studio_id=? AND active=1", roomId, studioId) : all("SELECT id, name FROM rooms WHERE studio_id=? AND active=1", studioId);
   const dayStart = zonedToUtc(date, s.open_hour, 0, s.timezone);
   const dayEnd = zonedToUtc(date, s.close_hour, 0, s.timezone);
   const t = now();
@@ -112,7 +112,7 @@ export function createBookingHold(actorIn: Actor | null, input: unknown) {
   return tx(() => {
     const s = one("SELECT * FROM studios WHERE id=?", d.studioId);
     const svc = one("SELECT * FROM services WHERE id=? AND studio_id=? AND active=1", d.serviceId, d.studioId);
-    const room = one("SELECT * FROM rooms WHERE id=? AND studio_id=?", d.roomId, d.studioId);
+    const room = one("SELECT * FROM rooms WHERE id=? AND studio_id=? AND active=1", d.roomId, d.studioId);
     if (!s || !svc || !room) throw notFound("Studio, service or room not found");
     if (d.engineerId && !one("SELECT 1 FROM memberships WHERE studio_id=? AND user_id=? AND revoked_at IS NULL", d.studioId, d.engineerId)) throw badRequest("Engineer is not on this studio's team");
     const start = new Date(d.startsAt);
@@ -152,7 +152,7 @@ export function createManualBooking(actorIn: Actor | null, input: unknown) {
   const { actor } = requireStudio(actorIn, d.studioId, "manager");
   return tx(() => {
     const svc = one("SELECT * FROM services WHERE id=? AND studio_id=?", d.serviceId, d.studioId);
-    if (!svc || !one("SELECT 1 FROM rooms WHERE id=? AND studio_id=?", d.roomId, d.studioId)) throw notFound();
+    if (!svc || !one("SELECT 1 FROM rooms WHERE id=? AND studio_id=? AND active=1", d.roomId, d.studioId)) throw notFound();
     const start = new Date(d.startsAt);
     const end = new Date(start.getTime() + svc.duration_min * 60000);
     assertNoCollision(d.studioId, d.roomId, d.engineerId ?? null, start.toISOString(), end.toISOString());
@@ -224,7 +224,7 @@ export function patchBooking(actorIn: Actor | null, bookingId: string, input: un
         const dur = new Date(b.ends_at).getTime() - new Date(b.starts_at).getTime();
         const s = new Date(d.startsAt), e = new Date(s.getTime() + dur);
         const room = d.roomId ?? b.room_id;
-        if (!one("SELECT 1 FROM rooms WHERE id=? AND studio_id=?", room, b.studio_id)) throw notFound("Room not found");
+        if (!one("SELECT 1 FROM rooms WHERE id=? AND studio_id=? AND active=1", room, b.studio_id)) throw notFound("Room not found");
         assertNoCollision(b.studio_id, room, b.engineer_user_id, s.toISOString(), e.toISOString(), bookingId);
         run("UPDATE bookings SET starts_at=?, ends_at=?, room_id=? WHERE id=?", s.toISOString(), e.toISOString(), room, bookingId);
         if (b.artist_user_id) notify(b.artist_user_id, "booking", "Session rescheduled", s.toUTCString(), "/library");
@@ -522,17 +522,85 @@ export function addExpense(actorIn: Actor | null, studioId: string, input: unkno
 export function updateStudioSettings(actorIn: Actor | null, studioId: string, input: unknown) {
   const { actor } = requireStudio(actorIn, studioId, "manager");
   const d = z.object({
+    name: z.string().trim().min(2).max(80).optional(), city: z.string().trim().max(60).optional(), address: z.string().trim().max(200).optional(),
+    hue: z.coerce.number().int().min(0).max(359).optional(),
     tagline: z.string().max(120).optional(), description: z.string().max(1500).optional(),
     openHour: z.coerce.number().int().min(0).max(23).optional(), closeHour: z.coerce.number().int().min(1).max(24).optional(),
     depositPct: z.coerce.number().int().min(0).max(100).optional(), cancellationPolicy: z.string().max(800).optional(),
   }).parse(input);
-  if (d.openHour !== undefined && d.closeHour !== undefined && d.openHour >= d.closeHour) throw badRequest("Opening hour must be before closing");
+  const cur = one("SELECT open_hour, close_hour FROM studios WHERE id=?", studioId)!;
+  if ((d.openHour ?? cur.open_hour) >= (d.closeHour ?? cur.close_hour)) throw badRequest("Opening hour must be before closing");
   run(
-    `UPDATE studios SET tagline=COALESCE(?,tagline), description=COALESCE(?,description), open_hour=COALESCE(?,open_hour), close_hour=COALESCE(?,close_hour),
+    `UPDATE studios SET name=COALESCE(?,name), city=COALESCE(?,city), address=COALESCE(?,address), hue=COALESCE(?,hue),
+     tagline=COALESCE(?,tagline), description=COALESCE(?,description), open_hour=COALESCE(?,open_hour), close_hour=COALESCE(?,close_hour),
      deposit_pct=COALESCE(?,deposit_pct), cancellation_policy=COALESCE(?,cancellation_policy) WHERE id=?`,
+    d.name ?? null, d.city ?? null, d.address ?? null, d.hue ?? null,
     d.tagline ?? null, d.description ?? null, d.openHour ?? null, d.closeHour ?? null, d.depositPct ?? null, d.cancellationPolicy ?? null, studioId,
   );
   audit(actor.id, "studio.settings", "studio", studioId, d);
+  return getStudioPublic(studioId);
+}
+
+/** Rooms and services as managers edit them (inactive ones included). */
+export function studioCatalog(actorIn: Actor | null, studioId: string) {
+  requireStudio(actorIn, studioId, "manager");
+  return {
+    rooms: all("SELECT id, name, capacity, description, active FROM rooms WHERE studio_id=? ORDER BY active DESC, name", studioId).map((r) => ({ ...r, active: !!r.active })),
+    services: all("SELECT id, name, description, duration_min, rate_minor, active FROM services WHERE studio_id=? ORDER BY active DESC, rate_minor", studioId).map((s) => ({ ...s, active: !!s.active })),
+  };
+}
+
+const roomInput = z.object({
+  id: z.string().uuid().optional(), name: z.string().trim().min(1).max(60), capacity: z.coerce.number().int().min(1).max(200).default(4),
+  description: z.string().trim().max(300).default(""), active: z.boolean().default(true),
+});
+/** Add or edit a room. Rooms with booking history are hidden (active=0) instead of deleted. */
+export function upsertRoom(actorIn: Actor | null, studioId: string, input: unknown) {
+  const { actor } = requireStudio(actorIn, studioId, "manager");
+  const d = roomInput.parse(input);
+  return tx(() => {
+    if (d.id) {
+      const r = one("SELECT * FROM rooms WHERE id=? AND studio_id=?", d.id, studioId);
+      if (!r) throw notFound("Room not found");
+      if (r.active && !d.active) {
+        if (one<{ n: number }>("SELECT COUNT(*) n FROM rooms WHERE studio_id=? AND active=1", studioId)!.n <= 1) throw badRequest("Keep at least one bookable room");
+        if (one("SELECT 1 FROM bookings WHERE room_id=? AND status IN ('held','confirmed') AND ends_at > ?", d.id, now())) throw conflict("This room has upcoming sessions — move or cancel them first");
+      }
+      run("UPDATE rooms SET name=?, capacity=?, description=?, active=? WHERE id=?", d.name, d.capacity, d.description, d.active ? 1 : 0, d.id);
+      audit(actor.id, "studio.room_update", "studio", studioId, d);
+      return { id: d.id };
+    }
+    const id = uuid();
+    insert("rooms", { id, studio_id: studioId, name: d.name, capacity: d.capacity, description: d.description, active: 1 });
+    audit(actor.id, "studio.room_add", "studio", studioId, d);
+    return { id };
+  });
+}
+
+const serviceInput = z.object({
+  id: z.string().uuid().optional(), name: z.string().trim().min(2).max(80), description: z.string().trim().max(300).default(""),
+  durationMin: z.coerce.number().int().min(15).max(24 * 60), rate: z.coerce.number().min(1).max(1_000_000), active: z.boolean().default(true),
+});
+/** Add or edit a bookable service. Price changes apply to new bookings only; existing bookings keep their quote. */
+export function upsertService(actorIn: Actor | null, studioId: string, input: unknown) {
+  const { actor } = requireStudio(actorIn, studioId, "manager");
+  const d = serviceInput.parse(input);
+  if (d.durationMin % 15) throw badRequest("Duration must be in 15-minute steps");
+  const rate = Math.round(d.rate * 100);
+  return tx(() => {
+    if (d.id) {
+      const sv = one("SELECT * FROM services WHERE id=? AND studio_id=?", d.id, studioId);
+      if (!sv) throw notFound("Service not found");
+      if (sv.active && !d.active && one<{ n: number }>("SELECT COUNT(*) n FROM services WHERE studio_id=? AND active=1", studioId)!.n <= 1) throw badRequest("Keep at least one bookable service");
+      run("UPDATE services SET name=?, description=?, duration_min=?, rate_minor=?, active=? WHERE id=?", d.name, d.description, d.durationMin, rate, d.active ? 1 : 0, d.id);
+      audit(actor.id, "studio.service_update", "studio", studioId, d);
+      return { id: d.id };
+    }
+    const id = uuid();
+    insert("services", { id, studio_id: studioId, name: d.name, description: d.description, duration_min: d.durationMin, rate_minor: rate, active: 1 });
+    audit(actor.id, "studio.service_add", "studio", studioId, d);
+    return { id };
+  });
 }
 
 export function addBlackout(actorIn: Actor | null, studioId: string, input: unknown) {

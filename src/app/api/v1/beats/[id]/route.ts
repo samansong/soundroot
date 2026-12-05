@@ -10,7 +10,7 @@ export const PATCH = route<{ id: string }>(async ({ actor, params, json }) => {
     declareOwnership: z.boolean().optional(),
   }).parse(await json());
   if (body.action === "update") updateBeat(actor, params.id, body.data);
-  else if (body.action === "licenses") setLicenses(actor, params.id, body.data);
+  else if (body.action === "licenses") return { ok: true, ...setLicenses(actor, params.id, body.data) };
   else setBeatStatus(actor, params.id, body.action, body.declareOwnership);
   return { ok: true };
 });

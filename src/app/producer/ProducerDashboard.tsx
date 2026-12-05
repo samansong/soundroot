@@ -5,9 +5,11 @@ import { Artwork } from "@/components/Artwork";
 import { IconCheck, IconPlus, IconUpload } from "@/components/icons";
 import { api, computePeaks, money, StatusBadge, Tabs, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 import { Waveform } from "@/components/visuals";
+import { TierCard, type TierRow } from "./LicenseEditor";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
-type Tab = "catalog" | "upload" | "sales" | "payouts" | "profile";
+type Tab = "catalog" | "upload" | "licenses" | "sales" | "payouts" | "profile";
+type Template = { tier: string; enabled: boolean; priceMinor: number; terms: TierRow["terms"]; custom: boolean };
 
 export function ProducerDashboard() {
   const [tab, setTab] = useState<Tab>("catalog");
@@ -39,9 +41,10 @@ export function ProducerDashboard() {
         <div className="card stat"><div className="label-sm">Net earnings</div><div className="value gold">{money(data.stats.netMinor)}</div><div className="delta muted">after commission & fees</div></div>
         <div className="card stat"><div className="label-sm">Available to pay out</div><div className="value teal">{money(data.stats.availableMinor)}</div></div>
       </div>
-      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licenses" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
       {tab === "catalog" && <CatalogTable beats={data.beats} reload={load} onEdit={(id) => { setEditing(id); setTab("upload"); }} />}
       {tab === "upload" && <UploadWizard key={editing ?? "new"} beat={data.beats.find((b) => b.id === editing)} reload={load} done={() => { setEditing(null); setTab("catalog"); }} />}
+      {tab === "licenses" && <LicenseDefaults reload={load} />}
       {tab === "sales" && sales && <Sales rows={sales.rows} />}
       {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} />}
       {tab === "profile" && <Profile profile={data.profile} reload={load} />}
@@ -75,6 +78,7 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
               </td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit</button>}{" "}
+                {b.status === "published" && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Prices & terms</button>}{" "}
                 {b.status === "published" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act(b.id, "unpublish")}>Unpublish</button>}
                 {b.status === "unpublished" && <button className="btn btn-sm btn-teal" disabled={busy} onClick={() => act(b.id, "publish")}>Republish</button>}
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => confirm("Archive this beat?") && act(b.id, "archive")}>Archive</button>}
@@ -89,13 +93,6 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
   );
 }
 
-const TIERS = [
-  { tier: "free", name: "Free promo", hint: "MP3 · non-commercial", def: 0 },
-  { tier: "basic", name: "Basic lease", hint: "MP3 · 2k units", def: 120 },
-  { tier: "premium", name: "Premium lease", hint: "WAV · 10k units", def: 250 },
-  { tier: "unlimited", name: "Unlimited lease", hint: "WAV + stems", def: 600 },
-  { tier: "exclusive", name: "Exclusive", hint: "Removes the beat from store", def: 3500 },
-];
 const STEPS = ["Details", "Audio", "Licenses", "Preview", "Publish"];
 
 function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promise<void>; done: () => void }) {
@@ -104,10 +101,17 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
   const [step, setStep] = useState(beat ? (beat.hasAudio ? 2 : 1) : 0);
   const [id, setId] = useState<string | null>(beat?.id ?? null);
   const [meta, setMeta] = useState({ title: beat?.title ?? "", genre: beat?.genre ?? "Afrobeats", mood: "", bpm: beat?.bpm ?? 100, key: beat?.key ?? "A minor", description: "" });
-  const [tiers, setTiers] = useState(TIERS.map((t) => {
-    const cur = beat?.licenses?.find((l: any) => l.tier === t.tier);
-    return { tier: t.tier, enabled: beat ? !!cur : t.tier !== "free", price: cur ? cur.price_minor / 100 : t.def };
-  }));
+  // License rows: the beat's current versions, falling back to the producer's defaults for tiers it doesn't offer.
+  const [tiers, setTiers] = useState<TierRow[] | null>(null);
+  useEffect(() => {
+    void api<Template[]>("/api/v1/producer/licenses").then((tpl) => setTiers(tpl.map((t) => {
+      const cur = beat?.licenses?.find((l: any) => l.tier === t.tier);
+      return cur
+        ? { tier: t.tier, enabled: true, price: cur.price_minor / 100, terms: cur.terms }
+        : { tier: t.tier, enabled: beat?.licenses?.length ? false : t.enabled, price: t.priceMinor / 100, terms: t.terms };
+    })));
+  }, [beat]);
+  const live = beat?.status === "published";
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const [declare, setDeclare] = useState(false);
   const [state, setState] = useState<any>(beat ?? null);
@@ -141,12 +145,17 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
     } catch (e: any) { toast(e.message, "bad"); }
     setProgress((s) => ({ ...s, [kind]: null }));
   };
-  const saveLicenses = () => run(async () => { await api(`/api/v1/beats/${id}`, { method: "PATCH", json: { action: "licenses", data: tiers } }); await refreshBeat(); setStep(3); });
+  const saveLicenses = () => run(async () => {
+    const r = await api<{ changed: number }>(`/api/v1/beats/${id}`, { method: "PATCH", json: { action: "licenses", data: tiers } });
+    if (live) { toast(r.changed ? "Licenses updated — buyers from now on get the new terms" : "No changes to save", "ok"); await reload(); done(); return; }
+    await refreshBeat(); setStep(3);
+  });
   const publish = () => run(async () => { await api(`/api/v1/beats/${id}`, { method: "PATCH", json: { action: "publish", declareOwnership: declare } }); await reload(); done(); }, "Published! Your beat is live.");
 
   return (
     <div className="card stack lg">
-      <div className="steps">{STEPS.map((s, i) => <button key={s} className={`step ${i === step ? "on" : ""} ${i < step ? "done" : ""}`} style={{ background: "none", cursor: id || i === 0 ? "pointer" : "default" }} onClick={() => (id || i === 0) && setStep(i)}><i>{i < step ? "✓" : i + 1}</i>{s}</button>)}</div>
+      {live && <div><div className="eyebrow">Editing a live beat</div><h3 style={{ marginTop: 6 }}>{beat.title} — prices & terms</h3></div>}
+      <div className="steps" style={live ? { display: "none" } : undefined}>{STEPS.map((s, i) => <button key={s} className={`step ${i === step ? "on" : ""} ${i < step ? "done" : ""}`} style={{ background: "none", cursor: id || i === 0 ? "pointer" : "default" }} onClick={() => (id || i === 0) && setStep(i)}><i>{i < step ? "✓" : i + 1}</i>{s}</button>)}</div>
 
       {step === 0 && (
         <div className="stack">
@@ -187,14 +196,14 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
 
       {step === 2 && (
         <div className="stack">
-          <p className="muted small">Each saved change creates a new immutable license version. Buyers keep the exact terms they accepted.</p>
-          {TIERS.map((t, i) => (
-            <div key={t.tier} className="row card flat tight" style={{ gap: 14 }}>
-              <label className="check grow"><input type="checkbox" checked={tiers[i].enabled} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))} /><span><b>{t.name}</b><div className="xs muted">{t.hint}</div></span></label>
-              {t.tier !== "free" && <label className="row small" style={{ gap: 8 }}>GHS<input className="input" style={{ width: 120 }} type="number" min={1} value={tiers[i].price} disabled={!tiers[i].enabled} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)))} /></label>}
-            </div>
+          <p className="muted small">Set a price and the terms for each license you offer. Every saved change becomes a new license version — people who already bought keep exactly the terms they accepted.</p>
+          {!tiers ? <div className="muted small">Loading your license defaults…</div> : tiers.map((row, i) => (
+            <TierCard key={row.tier} row={row} onChange={(r) => setTiers(tiers.map((x, j) => (j === i ? r : x)))} />
           ))}
-          <button className="btn btn-primary" style={{ justifySelf: "start" }} disabled={busy} onClick={saveLicenses}>Save licenses</button>
+          <div className="row wrap">
+            <button className="btn btn-primary" disabled={busy || !tiers} onClick={saveLicenses}>{live ? "Save prices & terms" : "Save licenses"}</button>
+            {live && <button className="btn btn-ghost" onClick={done}>Cancel</button>}
+          </div>
         </div>
       )}
 
@@ -286,6 +295,36 @@ function Profile({ profile, reload }: { profile: any; reload: () => void }) {
       <label className="label">City<input className="input" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
       <label className="label">Bio<textarea className="textarea" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
       <button className="btn btn-primary" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api("/api/v1/producer", { method: "PATCH", json: f }); await reload(); }, "Profile saved")}>Save profile</button>
+    </div>
+  );
+}
+
+/** The producer's default license offer, used to pre-fill every new beat. */
+function LicenseDefaults({ reload }: { reload: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAsync();
+  const [rows, setRows] = useState<TierRow[] | null>(null);
+  const toRows = (tpl: Template[]) => tpl.map((t) => ({ tier: t.tier, enabled: t.enabled, price: t.priceMinor / 100, terms: t.terms }));
+  useEffect(() => { void api<Template[]>("/api/v1/producer/licenses").then((t) => setRows(toRows(t))); }, []);
+  if (!rows) return <div className="muted">Loading license defaults…</div>;
+  const save = () => run(async () => { setRows(toRows(await api<Template[]>("/api/v1/producer/licenses", { method: "PUT", json: rows }))); }, "License defaults saved");
+  const apply = () => run(async () => {
+    await api("/api/v1/producer/licenses", { method: "PUT", json: rows });
+    const r = await api<{ updated: number; skipped: number; total: number }>("/api/v1/producer/licenses/apply", { method: "POST" });
+    toast(`Updated ${r.updated} of ${r.total} beats${r.skipped ? ` · ${r.skipped} skipped (locked or mid-checkout)` : ""}`, "ok");
+    await reload();
+  });
+  return (
+    <div className="stack lg">
+      <div className="card flat stack" style={{ gap: 6 }}>
+        <h3>Your default licenses</h3>
+        <p className="muted small">These prices and terms pre-fill every beat you upload. You can still change them per beat under <b>Prices & terms</b>. Buyers always keep the exact version they bought.</p>
+      </div>
+      {rows.map((row, i) => <TierCard key={row.tier} row={row} onChange={(r) => setRows(rows.map((x, j) => (j === i ? r : x)))} />)}
+      <div className="row wrap">
+        <button className="btn btn-primary" disabled={busy} onClick={save}>Save defaults</button>
+        <button className="btn" disabled={busy} onClick={() => confirm("Apply these licenses to all your beats that aren't locked? Each changed beat gets a new license version; past buyers keep their terms.") && apply()}>Apply to all my beats</button>
+      </div>
     </div>
   );
 }

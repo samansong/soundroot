@@ -282,3 +282,86 @@ test("Email preferences: categories can be switched off; account and safety emai
   assert.equal(prefs.userFromPrefsToken(`${mk("other@soundroot.test", ["artist"]).id}.${t.split(".")[1]}`), null);
   assert.equal(prefs.userFromPrefsToken("garbage"), null);
 });
+
+test("Studio profile: managers edit details, rooms and services; engineers can't; hidden rooms aren't bookable", () => {
+  const s = studio.updateStudioSettings(owner, studioId, { name: "A Sound House", city: "Kumasi", address: "12 Adum Rd", hue: 42, description: "Warm analog room." });
+  assert.equal(s.name, "A Sound House");
+  assert.equal(s.city, "Kumasi");
+  assert.equal(s.hue, 42);
+  rejects(() => studio.updateStudioSettings(eng, studioId, { name: "Hijack" }), 403);
+  rejects(() => studio.updateStudioSettings(ownerB, studioId, { name: "Hijack" }), 403);
+  assert.throws(() => studio.updateStudioSettings(owner, studioId, { openHour: 20, closeHour: 10 }));
+  studio.updateStudioSettings(owner, studioId, { openHour: 0, closeHour: 24 });
+
+  // Services: add, re-price, deactivate (but never the last one).
+  const svc = studio.upsertService(owner, studioId, { name: "Mixing (per song)", durationMin: 180, rate: 600 }).id;
+  studio.upsertService(owner, studioId, { id: svc, name: "Mixing (per song)", durationMin: 180, rate: 650, description: "Two revisions" });
+  assert.equal(one("SELECT rate_minor FROM services WHERE id=?", svc).rate_minor, 65000);
+  assert.throws(() => studio.upsertService(owner, studioId, { name: "Odd", durationMin: 50, rate: 10 }));
+  rejects(() => studio.upsertService(eng, studioId, { name: "Nope", durationMin: 60, rate: 10 }), 403);
+  studio.upsertService(owner, studioId, { id: svc, name: "Mixing (per song)", durationMin: 180, rate: 650, active: false });
+  assert.ok(!studio.getStudioPublic(studioId).services.some((x: any) => x.id === svc));
+
+  // Rooms: add and rename; a room with upcoming sessions can't be hidden; a hidden room can't be booked.
+  const booth = studio.upsertRoom(owner, studioId, { name: "Booth C", capacity: 2, description: "Vocal booth" }).id;
+  studio.upsertRoom(owner, studioId, { id: booth, name: "Booth C — Vocals", capacity: 2 });
+  assert.equal(one("SELECT name FROM rooms WHERE id=?", booth).name, "Booth C — Vocals");
+  rejects(() => studio.upsertRoom(owner, studioId, { id: roomId, name: "Room 1", active: false }), 409);
+  studio.upsertRoom(owner, studioId, { id: booth, name: "Booth C — Vocals", capacity: 2, active: false });
+  assert.ok(!studio.getStudioPublic(studioId).rooms.some((r: any) => r.id === booth));
+  const start = new Date(Date.now() + 9 * 86400_000); start.setUTCHours(9, 0, 0, 0);
+  rejects(() => studio.createBookingHold(artist, { studioId, serviceId, roomId: booth, startsAt: start.toISOString() }), 404);
+  // Managers still see hidden rooms and services so they can bring them back.
+  const cat = studio.studioCatalog(owner, studioId);
+  assert.ok(cat.rooms.some((r: any) => r.id === booth && !r.active));
+  assert.ok(cat.services.some((x: any) => x.id === svc && !x.active));
+});
+
+test("License editing: producer defaults pre-fill new beats; price/terms edits make new versions; buyers keep theirs", async () => {
+  const terms = { summary: "Basic lease — MP3 + WAV", permittedUses: ["Streaming", "Live"], distributionLimit: 5000, streamLimit: 250000, musicVideos: 2, commercial: true, creditRequired: "Prod. by Tester", term: "3 years", territory: "Ghana", includedFiles: ["wav", "mp3"] };
+  const tpl = catalog.setLicenseTemplates(producer, [
+    { tier: "basic", enabled: true, price: 180, terms },
+    { tier: "free", enabled: true, price: 99, terms: { ...terms, summary: "Free promo", commercial: true, distributionLimit: 999 } },
+  ]);
+  const basic = tpl.find((t: any) => t.tier === "basic")!;
+  assert.equal(basic.priceMinor, 18000);
+  assert.deepEqual(basic.terms.includedFiles, ["mp3", "wav"]);
+  const free = tpl.find((t: any) => t.tier === "free")!;
+  assert.equal(free.priceMinor, 0);
+  assert.equal(free.terms.commercial, false); // free is always non-commercial
+  assert.equal(free.terms.distributionLimit, 0);
+  // A new beat's licenses use the producer's template terms.
+  const b2 = catalog.createBeat(producer, { title: "Second", genre: "Highlife", bpm: 96, key: "C major" }).id;
+  catalog.setLicenses(producer, b2, [{ tier: "basic", enabled: true, price: 180 }, { tier: "exclusive", enabled: true, price: 5000 }]);
+  const v1 = one("SELECT * FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", b2);
+  assert.equal(JSON.parse(v1.terms_json).territory, "Ghana");
+  assert.equal(JSON.parse(one("SELECT terms_json FROM license_versions WHERE beat_id=? AND tier='exclusive' AND is_current=1", b2).terms_json).exclusive, true);
+  // Saving identical values is a no-op; changing terms creates version 2.
+  assert.equal(catalog.setLicenses(producer, b2, [{ tier: "basic", enabled: true, price: 180 }]).changed, 0);
+  catalog.setLicenses(producer, b2, [{ tier: "basic", enabled: true, price: 180, terms: { ...terms, streamLimit: null } }]);
+  const v2 = one("SELECT * FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", b2);
+  assert.equal(v2.version, 2);
+  assert.equal(JSON.parse(v2.terms_json).streamLimit, null);
+  // Live beat: an existing buyer keeps the version they bought after "apply to all".
+  catalog.attachBeatAudio(producer, b2, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  await drain();
+  // The exclusive tier's terms include stems, so publishing needs them.
+  assert.throws(() => catalog.setBeatStatus(producer, b2, "publish", true), /stems/);
+  catalog.attachBeatAudio(producer, b2, "stems", { name: "s.zip", type: "application/zip", data: zip() });
+  await drain();
+  catalog.setBeatStatus(producer, b2, "publish", true);
+  const cur = one("SELECT id FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", b2).id;
+  const { orderId } = billing.createBeatOrder(buyerB, { licenseVersionId: cur, acceptTerms: true });
+  pay(orderId, buyerB);
+  const bought = billing.getOrder(buyerB, orderId).items[0].license;
+  assert.equal(bought.version, 2);
+  const r = catalog.applyTemplatesToCatalog(producer);
+  assert.ok(r.updated >= 1);
+  const now3 = one("SELECT * FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", b2);
+  assert.equal(now3.version, 3); // template has a stream cap again
+  assert.equal(JSON.parse(now3.terms_json).streamLimit, 250000);
+  assert.equal(billing.getOrder(buyerB, orderId).items[0].license.version, 2);
+  // Other producers can't touch this catalog; bad terms are rejected.
+  rejects(() => catalog.setLicenses(mk("other-prod@test.dev", ["beatmaker"]), b2, [{ tier: "basic", enabled: true, price: 1 }]), 403);
+  assert.throws(() => catalog.setLicenses(producer, b2, [{ tier: "basic", enabled: true, price: 180, terms: { ...terms, includedFiles: [] } }]));
+});

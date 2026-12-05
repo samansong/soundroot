@@ -24,8 +24,18 @@ export function db(): DatabaseSync {
   conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   const schema = fs.readFileSync(path.resolve(/*turbopackIgnore: true*/ process.cwd(), "src/server/schema.sql"), "utf8");
   conn.exec(schema);
+  migrate(conn);
   g.__soundrootDb = conn;
   return conn;
+}
+
+/** Additive column migrations for databases created before a column existed (CREATE TABLE IF NOT EXISTS won't add it). */
+function migrate(conn: DatabaseSync) {
+  const addColumn = (table: string, column: string, ddl: string) => {
+    const cols = conn.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  };
+  addColumn("rooms", "active", "INTEGER NOT NULL DEFAULT 1");
 }
 
 // Rows are loosely typed at the SQL boundary; services shape them into typed DTOs.
