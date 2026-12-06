@@ -7,7 +7,7 @@ let available: boolean | null = null;
 
 export function hasFfmpeg() {
   if (available === null) {
-    try { available = spawnSync(bin(), ["-hide_banner", "-version"], { timeout: 5000 }).status === 0; }
+    try { available = spawnSync(/*turbopackIgnore: true*/ bin(), ["-hide_banner", "-version"], { timeout: 5000 }).status === 0; }
     catch { available = false; }
   }
   return available;
@@ -15,7 +15,7 @@ export function hasFfmpeg() {
 
 function run(args: string[], input?: Uint8Array, timeoutMs = 120_000): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const p = spawn(bin(), ["-hide_banner", "-loglevel", "error", ...args], { stdio: ["pipe", "pipe", "pipe"] });
+    const p = spawn(/*turbopackIgnore: true*/ bin(), ["-hide_banner", "-loglevel", "error", ...args], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let err = "";
     const timer = setTimeout(() => { p.kill("SIGKILL"); reject(new Error("ffmpeg timed out")); }, timeoutMs);
