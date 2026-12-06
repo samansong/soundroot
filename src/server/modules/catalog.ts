@@ -1,7 +1,7 @@
 // Catalog module: beats, license tiers (immutable versions), discovery, producer catalog management.
 import { z } from "zod";
 import { all, insert, now, one, run, tx, uuid } from "../db.ts";
-import { type Actor, hasRole, requireActor, requireRole } from "../auth.ts";
+import { type Actor, avatarUrl, hasRole, requireActor, requireRole } from "../auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { myOfferForBeat } from "./offers.ts";
@@ -198,10 +198,11 @@ export function previewUrl(id: string) {
 
 // ---------------- Producer profile & catalog (BM-02)
 export function producerBySlug(slug: string) {
-  const p = one("SELECT id, display_name, slug, bio, city, hue, created_at FROM producer_profiles WHERE slug=?", slug);
+  const p = one("SELECT pp.id, pp.display_name, pp.slug, pp.bio, pp.city, pp.hue, pp.created_at, pp.user_id, u.avatar_asset_id FROM producer_profiles pp JOIN users u ON u.id=pp.user_id WHERE pp.slug=?", slug);
   if (!p) throw notFound("Producer not found");
   const stats = one("SELECT COUNT(*) beats, COALESCE(SUM(plays),0) plays FROM beats WHERE producer_id=? AND status='published'", p.id)!;
-  return { ...p, stats };
+  const { user_id, avatar_asset_id, ...pub } = p;
+  return { ...pub, avatarUrl: avatarUrl(user_id, avatar_asset_id), stats };
 }
 
 export function ensureProducerProfile(actor: Actor, displayName?: string) {
@@ -225,7 +226,7 @@ export function ownBeat(actor: Actor | null, beatId: string) {
 }
 
 export const beatInput = z.object({
-  title: z.string().trim().min(2).max(80),
+  title: z.string().trim().min(2).max(120),
   genre: z.string().trim().min(2).max(40),
   mood: z.string().trim().max(40).default(""),
   bpm: z.coerce.number().int().min(40).max(220),
@@ -256,6 +257,7 @@ export function updateBeat(actor: Actor | null, id: string, input: unknown) {
      musical_key=COALESCE(?,musical_key), description=COALESCE(?,description) WHERE id=?`,
     d.title ?? null, d.genre ?? null, d.mood ?? null, d.bpm ?? null, d.key ?? null, d.description ?? null, id,
   );
+  audit(beat.user_id, "beat.update", "beat", id, d);
 }
 
 export const licenseInput = z.array(
@@ -446,7 +448,7 @@ export function myCatalog(actorIn: Actor | null) {
      FROM beats b WHERE producer_id=? AND status != 'archived' ORDER BY created_at DESC`,
     p.id,
   ).map((b) => ({
-    id: b.id, title: b.title, genre: b.genre, bpm: b.bpm, key: b.musical_key, status: b.status, hue: b.hue, artSeed: b.art_seed,
+    id: b.id, title: b.title, genre: b.genre, mood: b.mood ?? "", description: b.description ?? "", bpm: b.bpm, key: b.musical_key, status: b.status, hue: b.hue, artSeed: b.art_seed,
     ...coverUrls(b.id, b.cover_asset_id),
     fromMinor: b.from_minor, plays: b.plays, sales: b.sales_count, processing: b.processing_status,
     hasAudio: !!b.master_asset_id, hasStems: !!b.stems_asset_id, ownershipDeclared: !!b.ownership_declared_at,

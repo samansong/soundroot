@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   email_verified_at TEXT,
+  avatar_asset_id TEXT REFERENCES assets(id),   -- profile photo (square WebP); null = initials
   created_at TEXT NOT NULL
 );
 

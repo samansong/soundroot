@@ -85,7 +85,7 @@ function CatalogTable({ beats, reload, onEdit }: { beats: any[]; reload: () => v
               </td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit</button>}{" "}
-                {b.status === "published" && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit art, prices & terms</button>}{" "}
+                {b.status === "published" && <button className="btn btn-sm" onClick={() => onEdit(b.id)}>Edit beat</button>}{" "}
                 {b.status === "published" && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act(b.id, "unpublish")}>Unpublish</button>}
                 {b.status === "unpublished" && <button className="btn btn-sm btn-teal" disabled={busy} onClick={() => act(b.id, "publish")}>Republish</button>}
                 {["draft", "unpublished"].includes(b.status) && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => confirm("Archive this beat?") && act(b.id, "archive")}>Archive</button>}
@@ -107,7 +107,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
   const { busy, run } = useAsync();
   const [step, setStep] = useState(beat ? (beat.hasAudio ? 2 : 1) : 0);
   const [id, setId] = useState<string | null>(beat?.id ?? null);
-  const [meta, setMeta] = useState({ title: beat?.title ?? "", genre: beat?.genre ?? "Afrobeats", mood: "", bpm: beat?.bpm ?? 100, key: beat?.key ?? "A minor", description: "" });
+  const [meta, setMeta] = useState({ title: beat?.title ?? "", genre: beat?.genre ?? "Afrobeats", mood: beat?.mood ?? "", bpm: beat?.bpm ?? 100, key: beat?.key ?? "A minor", description: beat?.description ?? "" });
   // License rows: the beat's current versions, falling back to the producer's defaults for tiers it doesn't offer.
   const [tiers, setTiers] = useState<TierRow[] | null>(null);
   useEffect(() => {
@@ -161,7 +161,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
 
   return (
     <div className="card stack lg">
-      {live && <div><div className="eyebrow">Editing a live beat</div><h3 style={{ marginTop: 6 }}>{beat.title} — cover art, prices & terms</h3></div>}
+      {live && <div><div className="eyebrow">Editing a live beat</div><h3 style={{ marginTop: 6 }}>{beat.title} — details, cover art, prices & terms</h3></div>}
       <div className="steps" style={live ? { display: "none" } : undefined}>{STEPS.map((s, i) => <button key={s} className={`step ${i === step ? "on" : ""} ${i < step ? "done" : ""}`} style={{ background: "none", cursor: id || i === 0 ? "pointer" : "default" }} onClick={() => (id || i === 0) && setStep(i)}><i>{i < step ? "✓" : i + 1}</i>{s}</button>)}</div>
 
       {step === 0 && (
@@ -204,6 +204,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
 
       {step === 2 && (
         <div className="stack">
+          {live && id && <BeatDetails beatId={id} meta={meta} setMeta={setMeta} onSaved={reload} />}
           {live && id && state && <CoverArtField beatId={id} seed={state.artSeed} hue={state.hue} coverUrl={state.coverUrl} onChange={async () => { await refreshBeat(); await reload(); }} />}
           <p className="muted small">Set a price and the terms for each license you offer. Every saved change becomes a new license version — people who already bought keep exactly the terms they accepted.</p>
           {!tiers ? <div className="muted small">Loading your license defaults…</div> : tiers.map((row, i) => (
@@ -393,6 +394,33 @@ function OfferCard({ o, done }: { o: Offer; done: () => void }) {
           <span className="xs muted">Accepting lets only this buyer check out the exclusive at that price for 72 hours. Other buyers can still make offers until it sells.</span>
         </div>
       )}
+    </div>
+  );
+}
+
+const GENRES = ["Afrobeats", "Amapiano", "Highlife", "Hiplife", "Asakaa Drill", "Gospel", "Afro House", "Afro Soul", "Alté", "Azonto"];
+type Meta = { title: string; genre: string; mood: string; bpm: number; key: string; description: string };
+
+/** Title, genre, mood, BPM, key and description — editable while the beat stays live. */
+function BeatDetails({ beatId, meta, setMeta, onSaved }: { beatId: string; meta: Meta; setMeta: (m: Meta) => void; onSaved: () => Promise<void> }) {
+  const { busy, run } = useAsync();
+  const genres = GENRES.includes(meta.genre) ? GENRES : [meta.genre, ...GENRES];
+  return (
+    <div className="card flat stack beat-details">
+      <b>Beat details</b>
+      <label className="label">Title<input className="input" maxLength={120} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
+      <div className="field-row">
+        <label className="label">Genre
+          <select className="select" value={meta.genre} onChange={(e) => setMeta({ ...meta, genre: e.target.value })}>{genres.map((g) => <option key={g}>{g}</option>)}</select>
+        </label>
+        <label className="label">Mood<input className="input" maxLength={40} value={meta.mood} onChange={(e) => setMeta({ ...meta, mood: e.target.value })} placeholder="e.g. Emotional" /></label>
+        <label className="label">BPM<input className="input" type="number" min={40} max={220} value={meta.bpm} onChange={(e) => setMeta({ ...meta, bpm: Number(e.target.value) })} /></label>
+        <label className="label">Key<input className="input" maxLength={20} value={meta.key} onChange={(e) => setMeta({ ...meta, key: e.target.value })} placeholder="A minor" /></label>
+      </div>
+      <label className="label">Description<textarea className="textarea" maxLength={600} value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} placeholder="Vibe, references, what it's great for…" /></label>
+      <span className="xs muted">Changes show on the store right away. Licenses already sold keep the details they were bought with.</span>
+      <button className="btn btn-teal" style={{ justifySelf: "start" }} disabled={busy || meta.title.trim().length < 2 || meta.bpm < 40 || meta.bpm > 220}
+        onClick={() => run(async () => { await api(`/api/v1/beats/${beatId}`, { method: "PATCH", json: { action: "update", data: meta } }); await onSaved(); }, "Beat details saved")}>Save details</button>
     </div>
   );
 }

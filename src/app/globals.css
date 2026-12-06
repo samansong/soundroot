@@ -788,3 +788,4 @@ body:has(.lightbox) .mobile-nav, body:has(.lightbox) .playerbar { visibility: hi
 }
 /* 16px text in form fields stops iPhones zooming in when a field is tapped. */
 @media (max-width: 680px) { .input, .select, .textarea, textarea { font-size: 16px; } }
+.avatar-img { object-fit: cover; padding: 0; background: var(--ink-2); }

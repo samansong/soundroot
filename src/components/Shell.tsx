@@ -151,7 +151,7 @@ function AccountMenu({ actor }: { actor: Actor }) {
   return (
     <div style={{ position: "relative" }} ref={ref}>
       <button className="row btn btn-ghost" style={{ padding: "0 6px 0 4px" }} onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Account menu">
-        <Avatar name={actor.name} hue={(actor.name.charCodeAt(0) * 37) % 360} />
+        <Avatar name={actor.name} hue={(actor.name.charCodeAt(0) * 37) % 360} src={actor.avatarUrl} />
         <span className="small acct-name" style={{ fontWeight: 700 }}>{actor.name.split(" ")[0]}</span>
       </button>
       {open && (
@@ -168,6 +168,7 @@ function AccountMenu({ actor }: { actor: Actor }) {
               Start selling beats
             </button>
           )}
+          <Link className="pop-item" href="/settings/account" onClick={() => setOpen(false)}>Account settings</Link>
           <Link className="pop-item" href="/settings/email" onClick={() => setOpen(false)}>Email preferences</Link>
           <a className="pop-item" href="/api/v1/me/export">Export my data</a>
           <button className="pop-item" style={{ width: "100%", textAlign: "left", border: "none", cursor: "pointer", background: "none", color: "#ffb0b0" }} onClick={async () => { await api("/api/v1/auth/logout", { method: "POST" }); router.push("/"); router.refresh(); }}>

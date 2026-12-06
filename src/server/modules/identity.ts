@@ -22,7 +22,7 @@ export function signup(input: unknown) {
   const d = signupSchema.parse(input);
   if (one("SELECT 1 FROM users WHERE email=?", d.email.toLowerCase())) throw conflict("An account with this email already exists");
   const userId = newUser({ email: d.email, name: d.name, phone: d.phone || undefined, password: d.password, roles: d.roles as Role[], verified: false });
-  const actor = { id: userId, name: d.name, email: d.email, emailVerified: false, roles: d.roles as Role[], producerId: null, memberships: [] } as Actor;
+  const actor = { id: userId, name: d.name, email: d.email, emailVerified: false, avatarUrl: null, phone: d.phone || null, roles: d.roles as Role[], producerId: null, memberships: [] } as Actor;
   if (d.roles.includes("beatmaker")) ensureProducerProfile(actor, d.name);
   if (d.roles.includes("studio_owner")) {
     const name = d.studioName?.trim() || `${d.name}'s Studio`;

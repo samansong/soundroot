@@ -15,12 +15,17 @@ export interface Actor {
   name: string;
   email: string;
   emailVerified: boolean;
+  avatarUrl: string | null;
+  phone: string | null;
   roles: Role[];
   producerId: string | null;
   memberships: Membership[];
 }
 
 export const SESSION_COOKIE = "sr_session";
+
+/** Public profile-photo URL; the asset id is in it so a new photo busts caches. */
+export const avatarUrl = (userId: string, assetId: string | null | undefined) => (assetId ? `/api/v1/users/${userId}/avatar?v=${assetId.slice(0, 8)}` : null);
 const SESSION_DAYS = 14;
 
 // scrypt with per-user salt (N=2^15). Format: scrypt$N$salt$hash
@@ -53,6 +58,11 @@ export function createSession(userId: string): { token: string; expires: Date } 
   return { token, expires };
 }
 
+/** Sign out every other device (after a password change). */
+export function destroyOtherSessions(userId: string, keepToken: string | undefined) {
+  run("DELETE FROM sessions WHERE user_id=? AND id != ?", userId, keepToken ? sha256(keepToken) : "");
+}
+
 export function destroySession(token: string) {
   run("DELETE FROM sessions WHERE id = ?", sha256(token));
 }
@@ -68,7 +78,7 @@ export function actorFromToken(token: string | undefined | null): Actor | null {
 }
 
 export function loadActor(userId: string): Actor | null {
-  const u = one("SELECT id, name, email, email_verified_at FROM users WHERE id = ?", userId);
+  const u = one("SELECT id, name, email, phone, email_verified_at, avatar_asset_id FROM users WHERE id = ?", userId);
   if (!u) return null;
   const roles = all<{ role: Role }>("SELECT role FROM user_roles WHERE user_id = ?", userId).map((r) => r.role);
   const producer = one<{ id: string }>("SELECT id FROM producer_profiles WHERE user_id = ?", userId);
@@ -76,7 +86,7 @@ export function loadActor(userId: string): Actor | null {
     "SELECT studio_id, role, can_view_finance FROM memberships WHERE user_id = ? AND revoked_at IS NULL",
     userId,
   ).map((m) => ({ studioId: m.studio_id, role: m.role, canViewFinance: !!m.can_view_finance }));
-  return { id: u.id, name: u.name, email: u.email, emailVerified: !!u.email_verified_at, roles, producerId: producer?.id ?? null, memberships };
+  return { id: u.id, name: u.name, email: u.email, emailVerified: !!u.email_verified_at, avatarUrl: avatarUrl(u.id, u.avatar_asset_id), phone: u.phone ?? null, roles, producerId: producer?.id ?? null, memberships };
 }
 
 // ---- Authorization helpers. Every service function calls these; UI hiding is never relied on.

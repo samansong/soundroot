@@ -19,7 +19,7 @@ export default async function ProducerPage({ params }: { params: Promise<{ slug:
       <section className="beat-hero fade-up">
         <div className="backdrop" aria-hidden style={{ opacity: 0.6 }}><ArtworkSvg seed={p.display_name.length * 101} hue={p.hue} variant={3} /></div>
         <div className="row wrap" style={{ gap: 24, alignItems: "end" }}>
-          <Avatar name={p.display_name} hue={p.hue} size={120} />
+          <Avatar name={p.display_name} hue={p.hue} size={120} src={p.avatarUrl} />
           <div className="stack" style={{ gap: 8 }}>
             <div className="eyebrow">Producer</div>
             <h1 style={{ fontSize: "clamp(2.4rem, 5vw, 4rem)" }}>{p.display_name}</h1>

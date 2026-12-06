@@ -62,8 +62,9 @@ export function Modal({ open, onClose, title, children, width }: { open: boolean
   );
 }
 
-export function Avatar({ name, hue = 168, size = 32 }: { name: string; hue?: number; size?: number }) {
+export function Avatar({ name, hue = 168, size = 32, src }: { name: string; hue?: number; size?: number; src?: string | null }) {
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  if (src) return <img className="avatar avatar-img" src={src} alt={name} width={size} height={size} style={{ width: size, height: size }} />;
   return <span className="avatar" style={{ width: size, height: size, background: `linear-gradient(135deg, hsl(${hue} 80% 70%), hsl(${(hue + 50) % 360} 75% 55%))` }}>{initials}</span>;
 }
 

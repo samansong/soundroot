@@ -531,3 +531,60 @@ test("Previews: an MP3 master is never served as the preview; undecodable audio 
   assert.ok(wr.psize < wr.msize);
   assert.equal(wr.duration_ms, 3000);
 });
+
+test("Live beat details can be edited; sold licenses keep their snapshot", async () => {
+  const b = catalog.createBeat(producer, { title: "Before Edit", genre: "Afrobeats", bpm: 100, key: "A minor" }).id;
+  catalog.setLicenses(producer, b, [{ tier: "basic", enabled: true, price: 100 }]);
+  catalog.attachBeatAudio(producer, b, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  await drain();
+  catalog.setBeatStatus(producer, b, "publish", true);
+  const lic = catalog.getBeat(b, buyerA).licenses[0];
+  const { orderId } = billing.createBeatOrder(buyerA, { licenseVersionId: lic.id, acceptTerms: true });
+  pay(orderId, buyerA);
+  const longTitle = "BROKEN | Lasmid Type Beat - Emotional Afrobeat 2026 (Prod. by Tester) — Extended";
+  catalog.updateBeat(producer, b, { title: longTitle, genre: "Highlife", mood: "Emotional", bpm: 99, key: "C minor", description: "New description" });
+  const after = catalog.getBeat(b, null);
+  assert.deepEqual([after.title, after.genre, after.mood, after.bpm, after.key, after.status], [longTitle, "Highlife", "Emotional", 99, "C minor", "published"]);
+  assert.match(billing.getOrder(buyerA, orderId).items[0].description, /^Before Edit/);
+  rejects(() => catalog.updateBeat(mk("not-owner@test.dev", ["beatmaker"]), b, { title: "Hijack" }), 403);
+  assert.throws(() => catalog.updateBeat(producer, b, { bpm: 400 }));
+});
+
+test("Account settings: details, photo, email change (re-verify + notice), password change (other sessions out)", async () => {
+  const sharp = (await import("sharp")).default;
+  const account = await import("../src/server/modules/account.ts");
+  const { createSession, actorFromToken } = await import("../src/server/auth.ts");
+  const u = mk("acct@test.dev", ["artist", "beatmaker"]);
+  account.updateAccount(u, { name: "Kwame Mensah", phone: "+233 24 000 0000" });
+  assert.equal(fresh(u).name, "Kwame Mensah");
+  assert.equal(fresh(u).phone, "+233 24 000 0000");
+  assert.throws(() => account.updateAccount(u, { name: "K", phone: "" }));
+  assert.throws(() => account.updateAccount(u, { name: "Kwame", phone: "<script>" }));
+  // Photo: square 512 WebP, metadata stripped, public URL; removing it cleans up.
+  const jpg = new Uint8Array(await sharp({ create: { width: 1200, height: 800, channels: 3, background: "#a33" } }).jpeg().withExifMerge({ IFD0: { Make: "Cam" } }).toBuffer());
+  const { avatarUrl } = await account.setAvatar(fresh(u), { name: "me.jpg", type: "image/jpeg", data: jpg });
+  assert.ok(avatarUrl && fresh(u).avatarUrl === avatarUrl);
+  const meta = await sharp(account.readAvatar(u.id)!).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ["webp", 512, 512, undefined]);
+  account.removeAvatar(fresh(u));
+  assert.equal(account.readAvatar(u.id), null);
+  assert.equal(fresh(u).avatarUrl, null);
+  // Email change needs the password, an unused address, and re-verification; the old address gets a notice.
+  rejects(() => account.changeEmail(fresh(u), { email: "new@test.dev", password: "wrong-password" }), 401);
+  rejects(() => account.changeEmail(fresh(u), { email: "a@test.dev", password: pw }), 409);
+  account.changeEmail(fresh(u), { email: "New@Test.dev", password: pw });
+  assert.equal(fresh(u).email, "new@test.dev");
+  assert.equal(fresh(u).emailVerified, false);
+  assert.ok(one("SELECT 1 FROM jobs WHERE type='send_email' AND payload LIKE '%\"notice\"%acct@test.dev%'"));
+  assert.throws(() => billing.createBeatOrder(fresh(u), {}), (e: any) => e.code === "email_unverified");
+  // Password change: needs the current password; other sessions are signed out, this one stays.
+  const mine = createSession(u.id).token, other = createSession(u.id).token;
+  rejects(() => account.changePassword(fresh(u), { current: "nope-nope-nope", next: "another-password-1" }, mine), 401);
+  assert.throws(() => account.changePassword(fresh(u), { current: pw, next: "short" }, mine));
+  account.changePassword(fresh(u), { current: pw, next: "brand-new-password-2" }, mine);
+  assert.ok(actorFromToken(mine));
+  assert.equal(actorFromToken(other), null);
+  const identity = await import("../src/server/modules/identity.ts");
+  rejects(() => identity.login({ email: "new@test.dev", password: pw }, "1.2.3.4"), 401);
+  assert.ok(identity.login({ email: "new@test.dev", password: "brand-new-password-2" }, "1.2.3.4").userId);
+});
