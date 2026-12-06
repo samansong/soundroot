@@ -1,9 +1,9 @@
 // Email tools.
 //   node scripts/email.ts preview [outDir]          Render every template to HTML files for a look in the browser.
-//   node scripts/email.ts test --to you@example.com  Send one of each template through Resend (needs RESEND_API_KEY).
+//   node scripts/email.ts test --to you@example.com [--only project-invite]  Send samples through Resend (needs RESEND_API_KEY).
 import fs from "node:fs";
 import path from "node:path";
-import { inviteEmail, notificationEmail, verifyEmail, welcomeEmail } from "../src/server/email/templates.ts";
+import { inviteEmail, notificationEmail, projectInviteEmail, verifyEmail, welcomeEmail } from "../src/server/email/templates.ts";
 import { deliver } from "../src/server/email/send.ts";
 
 const samples = {
@@ -15,6 +15,7 @@ const samples = {
   "order": notificationEmail({ name: "Ama Mensah", type: "order", title: "Your license is ready", body: "Order SR-7Q2K — downloads unlocked", link: "/orders/demo" }),
   "booking": notificationEmail({ name: "Ama Mensah", type: "booking", title: "Session confirmed", body: "Your deposit for Accra Sound Lab is received.", link: "/library" }),
   "project": notificationEmail({ name: "Ama Mensah", type: "project", title: "New version: Mix v3", body: "Gold Coast Nights", link: "/projects" }),
+  "project-invite": projectInviteEmail({ clientName: "Ama Mensah", studioName: "Accra Sound Lab", inviterName: "Efua Owusu", projectTitle: "Higher Ground (Single)", path: "/project-invite/sample-link-for-preview-only" }),
   "invite": inviteEmail({ studioName: "Accra Sound Lab", inviterName: "Efua Owusu", role: "engineer", path: "/invite/demo-token", expiresInHours: 72 }),
 };
 
@@ -29,7 +30,9 @@ if (cmd === "preview") {
   const to = rest[rest.indexOf("--to") + 1];
   if (!to || rest.indexOf("--to") < 0) { console.error("Usage: node scripts/email.ts test --to you@example.com"); process.exit(1); }
   if (!process.env.RESEND_API_KEY) { console.error("RESEND_API_KEY is not set."); process.exit(1); }
-  for (const name of ["welcome-artist", "sale", "invite"] as const) {
+  const only = rest.includes("--only") ? rest[rest.indexOf("--only") + 1] : null;
+  if (only && !(only in samples)) { console.error(`Unknown template "${only}". Options: ${Object.keys(samples).join(", ")}`); process.exit(1); }
+  for (const name of (only ? [only] : ["welcome-artist", "sale", "invite"]) as (keyof typeof samples)[]) {
     const r = await deliver(to, samples[name], `test-${name}-${Date.now()}`);
     console.log(name, JSON.stringify(r));
   }
