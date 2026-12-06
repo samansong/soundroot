@@ -4,6 +4,7 @@ import { all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, hasRole, requireActor, requireRole } from "../auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
+import { myOfferForBeat } from "./offers.ts";
 import { AUDIO_TYPES, MAX_AUDIO_BYTES, MAX_ZIP_BYTES, putObject, signUrl, sniff } from "../storage.ts";
 import { enqueue, registerJob } from "../queue.ts";
 import { decodeWav, durationMs, encodeWav, makePreview, peaks } from "../audio/wav.ts";
@@ -47,6 +48,7 @@ export function defaultTerms(tier: Tier, producer: string): LicenseTerms {
 }
 
 export const TIER_NAMES: Record<Tier, string> = { free: "Free promo", basic: "Basic lease", premium: "Premium lease", unlimited: "Unlimited lease", exclusive: "Exclusive" };
+export type PriceMode = "fixed" | "offer";
 export const DEFAULT_PRICES: Record<Tier, number> = { free: 0, basic: 120, premium: 250, unlimited: 600, exclusive: 3500 }; // GHS
 
 const cap = z.union([z.null(), z.number().int().min(0).max(1_000_000_000)]); // null = unlimited
@@ -72,8 +74,8 @@ function normalizeTerms(tier: Tier, t: z.infer<typeof termsInput>): LicenseTerms
 export function templateFor(producerId: string, tier: Tier, producerName: string) {
   const t = one("SELECT * FROM license_templates WHERE producer_id=? AND tier=?", producerId, tier);
   return t
-    ? { tier, enabled: !!t.enabled, priceMinor: t.price_minor, terms: JSON.parse(t.terms_json) as LicenseTerms, custom: true }
-    : { tier, enabled: tier !== "free", priceMinor: DEFAULT_PRICES[tier] * 100, terms: defaultTerms(tier, producerName), custom: false };
+    ? { tier, enabled: !!t.enabled, priceMinor: t.price_minor, priceMode: (t.price_mode ?? "fixed") as PriceMode, terms: JSON.parse(t.terms_json) as LicenseTerms, custom: true }
+    : { tier, enabled: tier !== "free", priceMinor: DEFAULT_PRICES[tier] * 100, priceMode: "fixed" as PriceMode, terms: defaultTerms(tier, producerName), custom: false };
 }
 
 // ---------------- Discovery (BM-01)
@@ -94,8 +96,9 @@ export const searchSchema = z.object({
 const PUBLIC_BEAT_COLS = `b.id, b.title, b.genre, b.mood, b.bpm, b.musical_key, b.hue, b.art_seed, b.cover_asset_id, b.status, b.plays,
   b.sales_count, b.published_at, b.duration_ms, b.waveform_json, b.preview_asset_id, b.description,
   p.id AS producer_id, p.display_name AS producer_name, p.slug AS producer_slug, p.hue AS producer_hue,
-  (SELECT MIN(price_minor) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier!='free') AS from_minor,
-  (SELECT COUNT(*) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier='free') AS has_free`;
+  (SELECT MIN(price_minor) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier!='free' AND l.price_mode='fixed') AS from_minor,
+  (SELECT COUNT(*) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier='free') AS has_free,
+  (SELECT COUNT(*) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.price_mode='offer') AS has_offer`;
 
 export function searchBeats(input: unknown) {
   const f = searchSchema.parse(input);
@@ -146,6 +149,7 @@ export function publicBeat(b: any) {
     previewUrl: b.preview_asset_id ? `/api/v1/beats/${b.id}/preview` : null,
     fromMinor: b.from_minor ?? null,
     hasFree: !!b.has_free,
+    hasOffer: !!b.has_offer,
     producer: { id: b.producer_id, name: b.producer_name, slug: b.producer_slug, hue: b.producer_hue },
   };
 }
@@ -168,11 +172,15 @@ export function getBeat(id: string, actor: Actor | null) {
   if (!["published", "exclusive_sold"].includes(b.status) && !isOwner && !isAdmin) throw notFound("Beat not found");
   const licenses = all("SELECT * FROM license_versions WHERE beat_id=? AND is_current=1 ORDER BY price_minor", id).map(publicLicense);
   const holdActive = !!one("SELECT 1 FROM beats WHERE id=? AND exclusive_hold_until > ?", id, now());
-  return { ...publicBeat(b), licenses, exclusiveOnHold: holdActive, isOwner: !!isOwner };
+  return {
+    ...publicBeat(b), licenses, exclusiveOnHold: holdActive, isOwner: !!isOwner,
+    myOffer: isOwner ? null : myOfferForBeat(actor, id),
+    openOffers: isOwner ? one<{ n: number }>("SELECT COUNT(*) n FROM exclusive_offers WHERE beat_id=? AND status='pending'", id)!.n : 0,
+  };
 }
 
 export function publicLicense(l: any) {
-  return { id: l.id, tier: l.tier as Tier, name: l.name, priceMinor: l.price_minor, currency: l.currency, version: l.version, terms: JSON.parse(l.terms_json) as LicenseTerms };
+  return { id: l.id, tier: l.tier as Tier, name: l.name, priceMinor: l.price_minor, priceMode: (l.price_mode ?? "fixed") as PriceMode, currency: l.currency, version: l.version, terms: JSON.parse(l.terms_json) as LicenseTerms };
 }
 
 export function recordPlay(id: string) {
@@ -248,7 +256,7 @@ export function updateBeat(actor: Actor | null, id: string, input: unknown) {
 }
 
 export const licenseInput = z.array(
-  z.object({ tier: z.enum(TIERS), enabled: z.boolean().default(true), price: z.coerce.number().min(0).max(1_000_000), terms: termsInput.optional() }),
+  z.object({ tier: z.enum(TIERS), enabled: z.boolean().default(true), price: z.coerce.number().min(0).max(1_000_000).default(0), priceMode: z.enum(["fixed", "offer"]).default("fixed"), terms: termsInput.optional() }),
 );
 
 /** Each change creates a new immutable version; orders reference the exact version they bought. */
@@ -262,23 +270,24 @@ export function setLicenses(actorIn: Actor | null, beatId: string, input: unknow
   tx(() => {
     for (const t of tiers) {
       const cur = one("SELECT * FROM license_versions WHERE beat_id=? AND tier=? AND is_current=1", beatId, t.tier);
-      const price = t.tier === "free" ? 0 : Math.round(t.price * 100);
+      if (t.priceMode === "offer" && t.tier !== "exclusive") throw badRequest("Only the Exclusive license can be open to offers");
+      const price = t.tier === "free" || t.priceMode === "offer" ? 0 : Math.round(t.price * 100);
       if (!t.enabled) {
         if (cur) { run("UPDATE license_versions SET is_current=0 WHERE id=?", cur.id); changed++; }
         continue;
       }
-      if (t.tier !== "free" && price <= 0) throw badRequest(`${TIER_NAMES[t.tier]} needs a price`);
+      if (t.tier !== "free" && t.priceMode === "fixed" && price <= 0) throw badRequest(`${TIER_NAMES[t.tier]} needs a price — or make it open to offers`);
       // Terms: explicit > current version > producer template > platform default.
       const terms = t.terms ? normalizeTerms(t.tier, t.terms)
         : cur ? (JSON.parse(cur.terms_json) as LicenseTerms)
         : templateFor(beat.producer_id, t.tier, producer).terms;
       const termsJson = JSON.stringify(terms);
-      if (cur && cur.price_minor === price && cur.terms_json === termsJson) continue;
+      if (cur && cur.price_minor === price && cur.terms_json === termsJson && (cur.price_mode ?? "fixed") === t.priceMode) continue;
       if (cur) run("UPDATE license_versions SET is_current=0 WHERE id=?", cur.id);
       const maxV = one<{ v: number }>("SELECT COALESCE(MAX(version),0) v FROM license_versions WHERE beat_id=? AND tier=?", beatId, t.tier)!.v;
       insert("license_versions", {
         id: uuid(), beat_id: beatId, tier: t.tier, name: TIER_NAMES[t.tier], price_minor: price, currency: "GHS",
-        terms_json: termsJson, version: maxV + 1, is_current: 1, created_at: now(),
+        terms_json: termsJson, price_mode: t.priceMode, version: maxV + 1, is_current: 1, created_at: now(),
       });
       changed++;
     }
@@ -299,15 +308,16 @@ export function getLicenseTemplates(actorIn: Actor | null) {
 export function setLicenseTemplates(actorIn: Actor | null, input: unknown) {
   const actor = requireRole(actorIn, "beatmaker");
   const producerId = ensureProducerProfile(actor);
-  const rows = z.array(z.object({ tier: z.enum(TIERS), enabled: z.boolean(), price: z.coerce.number().min(0).max(1_000_000), terms: termsInput })).min(1).max(5).parse(input);
+  const rows = z.array(z.object({ tier: z.enum(TIERS), enabled: z.boolean(), price: z.coerce.number().min(0).max(1_000_000).default(0), priceMode: z.enum(["fixed", "offer"]).default("fixed"), terms: termsInput })).min(1).max(5).parse(input);
   tx(() => {
     for (const r of rows) {
-      const price = r.tier === "free" ? 0 : Math.round(r.price * 100);
-      if (r.enabled && r.tier !== "free" && price <= 0) throw badRequest(`${TIER_NAMES[r.tier]} needs a price`);
+      if (r.priceMode === "offer" && r.tier !== "exclusive") throw badRequest("Only the Exclusive license can be open to offers");
+      const price = r.tier === "free" || r.priceMode === "offer" ? 0 : Math.round(r.price * 100);
+      if (r.enabled && r.tier !== "free" && r.priceMode === "fixed" && price <= 0) throw badRequest(`${TIER_NAMES[r.tier]} needs a price — or make it open to offers`);
       run(
-        `INSERT INTO license_templates (producer_id, tier, enabled, price_minor, terms_json, updated_at) VALUES (?,?,?,?,?,?)
-         ON CONFLICT(producer_id, tier) DO UPDATE SET enabled=excluded.enabled, price_minor=excluded.price_minor, terms_json=excluded.terms_json, updated_at=excluded.updated_at`,
-        producerId, r.tier, r.enabled ? 1 : 0, price, JSON.stringify(normalizeTerms(r.tier, r.terms)), now(),
+        `INSERT INTO license_templates (producer_id, tier, enabled, price_minor, terms_json, price_mode, updated_at) VALUES (?,?,?,?,?,?,?)
+         ON CONFLICT(producer_id, tier) DO UPDATE SET enabled=excluded.enabled, price_minor=excluded.price_minor, terms_json=excluded.terms_json, price_mode=excluded.price_mode, updated_at=excluded.updated_at`,
+        producerId, r.tier, r.enabled ? 1 : 0, price, JSON.stringify(normalizeTerms(r.tier, r.terms)), r.priceMode, now(),
       );
     }
   });
@@ -324,7 +334,7 @@ export function applyTemplatesToCatalog(actorIn: Actor | null) {
   let updated = 0, skipped = 0;
   for (const b of beats) {
     try {
-      const r = setLicenses(actor, b.id, templates.map((t) => ({ tier: t.tier, enabled: t.enabled, price: t.priceMinor / 100, terms: t.terms })));
+      const r = setLicenses(actor, b.id, templates.map((t) => ({ tier: t.tier, enabled: t.enabled, price: t.priceMinor / 100, priceMode: t.priceMode, terms: t.terms })));
       if (r.changed) updated++;
     } catch { skipped++; }
   }
@@ -414,7 +424,7 @@ export function myCatalog(actorIn: Actor | null) {
   const p = one("SELECT * FROM producer_profiles WHERE user_id=?", actor.id);
   if (!p) return { profile: null, beats: [], stats: { published: 0, sales: 0, netMinor: 0, pendingMinor: 0 } };
   const beats = all(
-    `SELECT b.*, (SELECT MIN(price_minor) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier!='free') from_minor
+    `SELECT b.*, (SELECT MIN(price_minor) FROM license_versions l WHERE l.beat_id=b.id AND l.is_current=1 AND l.tier!='free' AND l.price_mode='fixed') from_minor
      FROM beats b WHERE producer_id=? AND status != 'archived' ORDER BY created_at DESC`,
     p.id,
   ).map((b) => ({
@@ -423,7 +433,7 @@ export function myCatalog(actorIn: Actor | null) {
     fromMinor: b.from_minor, plays: b.plays, sales: b.sales_count, processing: b.processing_status,
     hasAudio: !!b.master_asset_id, hasStems: !!b.stems_asset_id, ownershipDeclared: !!b.ownership_declared_at,
     waveform: b.waveform_json ? JSON.parse(b.waveform_json) : null,
-    licenses: all("SELECT tier, price_minor, version, terms_json FROM license_versions WHERE beat_id=? AND is_current=1", b.id).map(({ terms_json, ...l }) => ({ ...l, terms: JSON.parse(terms_json) as LicenseTerms })),
+    licenses: all("SELECT tier, price_minor, price_mode, version, terms_json FROM license_versions WHERE beat_id=? AND is_current=1", b.id).map(({ terms_json, ...l }) => ({ ...l, terms: JSON.parse(terms_json) as LicenseTerms })),
   }));
   const net = one<{ v: number }>("SELECT COALESCE(SUM(amount_minor),0) v FROM ledger_entries WHERE account=? AND entry_type IN ('seller_payable','refund')", `seller:${actor.id}`)!.v;
   const paidOut = one<{ v: number }>("SELECT COALESCE(SUM(amount_minor),0) v FROM payouts WHERE user_id=? AND status!='failed'", actor.id)!.v;

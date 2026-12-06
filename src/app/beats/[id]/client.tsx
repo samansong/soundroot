@@ -8,10 +8,11 @@ import { api, Modal, money, useAsync } from "@/components/ui";
 import { fmtTime, Spectrum, Waveform } from "@/components/visuals";
 
 interface License {
-  id: string; tier: string; name: string; priceMinor: number; currency: string; version: number;
+  id: string; tier: string; name: string; priceMinor: number; priceMode?: "fixed" | "offer"; currency: string; version: number;
   terms: { summary: string; permittedUses: string[]; distributionLimit: number | null; streamLimit: number | null; musicVideos: number | null; commercial: boolean; creditRequired: string; term: string; territory: string; includedFiles: string[]; exclusive: boolean };
 }
-type Beat = BeatLite & { licenses: License[]; status: string; exclusiveOnHold: boolean; isOwner: boolean; durationMs: number | null };
+type Offer = { id: string; status: string; amountMinor: number | null; acceptedMinor: number | null; message: string; sellerNote: string; expiresAt: string | null; licenseVersionId: string };
+type Beat = BeatLite & { licenses: License[]; status: string; exclusiveOnHold: boolean; isOwner: boolean; durationMs: number | null; myOffer?: Offer | null; openOffers?: number };
 
 export function BeatHeroPlayer({ beat }: { beat: Beat }) {
   const current = usePlayer((s) => s.track?.id === beat.id);
@@ -65,7 +66,9 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
           return (
             <button key={l.id} className={`license ${sel === l.id ? "on" : ""} ${blocked ? "disabled" : ""}`} onClick={() => !blocked && setSel(l.id)} aria-pressed={sel === l.id} disabled={blocked}>
               <div className="row between"><b>{l.name}</b>{l.tier === "exclusive" && <span className="badge plum plain">1 available</span>}</div>
-              <div className="lprice">{l.priceMinor === 0 ? "Free" : money(l.priceMinor, l.currency)}</div>
+              {l.priceMode === "offer"
+                ? <div className="lprice offer">Open to offers</div>
+                : <div className="lprice">{l.priceMinor === 0 ? "Free" : money(l.priceMinor, l.currency)}</div>}
               <div className="small text-2">{l.terms.summary}</div>
               <ul>
                 <li>{l.terms.includedFiles.map((f) => f.toUpperCase()).join(" + ")}</li>
@@ -100,6 +103,9 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
             </table>
             <p className="xs muted" style={{ marginTop: 12 }}>Credit required on all tiers: {chosen.terms.creditRequired}. A license grants usage rights — it is not an assignment of copyright.</p>
           </div>
+          {chosen.priceMode === "offer" ? (
+            <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} />
+          ) : (
           <div className="card stack" style={{ alignContent: "start", position: "sticky", top: 90 }}>
             <div className="eyebrow">Your selection</div>
             <div className="row between"><b style={{ fontSize: "1.1rem" }}>{chosen.name}</b><span className="xs muted">v{chosen.version}</span></div>
@@ -118,6 +124,7 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
             )}
             <button className="btn btn-ghost btn-sm" style={{ justifySelf: "start" }} onClick={() => (signedIn ? setReportOpen(true) : router.push("/login"))}><IconFlag />Report infringement</button>
           </div>
+          )}
         </div>
       )}
 
@@ -128,6 +135,68 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
           <button className="btn btn-primary" disabled={busy || reason.length < 10} onClick={() => run(async () => { await api(`/api/v1/beats/${beat.id}/report`, { method: "POST", json: { reason } }); setReportOpen(false); setReason(""); }, "Report sent to moderation")}>Send report</button>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Exclusive that's open to offers: send an offer, track it, and buy at the agreed price once accepted. */
+function OfferPanel({ beat, license, signedIn, available }: { beat: Beat; license: License; signedIn: boolean; available: boolean }) {
+  const router = useRouter();
+  const { busy, run } = useAsync();
+  const [offer, setOffer] = useState<Offer | null>(beat.myOffer ?? null);
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
+  const [accept, setAccept] = useState(false);
+  const live = offer && ["pending", "accepted"].includes(offer.status) && !(offer.status === "accepted" && offer.expiresAt && offer.expiresAt < new Date().toISOString());
+  const canBuy = offer?.status === "accepted" && live && offer.licenseVersionId === license.id;
+
+  const send = () => run(async () => {
+    if (!signedIn) { router.push(`/login?next=/beats/${beat.id}`); return; }
+    setOffer(await api<Offer>(`/api/v1/beats/${beat.id}/offers`, { method: "POST", json: { amount: amount ? Number(amount) : null, message } }));
+    setAmount(""); setMessage("");
+  }, "Offer sent — the producer will get an email and a notification");
+  const withdraw = () => run(async () => {
+    await api(`/api/v1/offers/${offer!.id}`, { method: "PATCH", json: { action: "withdraw" } });
+    setOffer({ ...offer!, status: "withdrawn" });
+  }, "Offer withdrawn");
+  const buy = () => run(async () => {
+    const o = await api<{ orderId: string }>("/api/v1/orders", { method: "POST", json: { licenseVersionId: license.id, acceptTerms: accept, offerId: offer!.id } });
+    const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: o.orderId, idempotencyKey: crypto.randomUUID(), method: "momo" } });
+    router.push(c.checkoutUrl);
+  });
+
+  return (
+    <div className="card stack offer-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
+      <div className="eyebrow">Exclusive · open to offers</div>
+      <div className="row between"><b style={{ fontSize: "1.1rem" }}>{license.name}</b><span className="xs muted">v{license.version}</span></div>
+      {canBuy ? (
+        <>
+          <div className="notice ok small">Your offer was accepted 🎉{offer!.sellerNote ? <> — “{offer!.sellerNote}”</> : null}</div>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{money(offer!.acceptedMinor!)}</div>
+          {offer!.expiresAt && <div className="muted small">Agreed price, reserved for you until {new Date(offer!.expiresAt).toLocaleString()}.</div>}
+          <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I have read and accept the {license.name} terms (version {license.version}).</label>
+          <button className="btn btn-primary btn-lg" disabled={!accept || busy || beat.exclusiveOnHold} onClick={buy}>{busy ? "Starting checkout…" : `Buy exclusive for ${money(offer!.acceptedMinor!)}`}</button>
+        </>
+      ) : offer?.status === "pending" ? (
+        <>
+          <div className="notice info small">Offer sent{offer.amountMinor ? ` — ${money(offer.amountMinor)}` : ""}. The producer has been notified; you'll get an email when they reply.</div>
+          {offer.message && <div className="offer-msg">“{offer.message}”</div>}
+          <button className="btn btn-ghost btn-sm" style={{ justifySelf: "start" }} disabled={busy} onClick={() => confirm("Withdraw your offer?") && withdraw()}>Withdraw offer</button>
+        </>
+      ) : !available ? (
+        <div className="notice info">{beat.isOwner ? `This is your beat — ${beat.openOffers ? `${beat.openOffers} offer${beat.openOffers === 1 ? "" : "s"} waiting in` : "offers arrive in"} your producer dashboard.` : "This beat isn't available for new licenses."}</div>
+      ) : (
+        <>
+          {offer && ["declined", "expired", "withdrawn", "closed"].includes(offer.status) && (
+            <div className="notice warn small">Your last offer was {offer.status}{offer.sellerNote ? ` — “${offer.sellerNote}”` : ""}. You can send a new one.</div>
+          )}
+          <p className="muted small">The producer hasn't set a fixed price. Make an offer (or just ask for their price) — if they accept, you can buy the exclusive at the agreed price.</p>
+          <label className="label">Your offer (GHS, optional)<input className="input" type="number" min={1} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 3000" /></label>
+          <label className="label">Message to the producer<textarea className="textarea" maxLength={600} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What's it for? Release plans, budget, questions…" /></label>
+          <button className="btn btn-primary btn-lg" disabled={busy || (!amount && message.trim().length < 5)} onClick={send}>{signedIn ? "Send offer" : "Sign in to make an offer"}</button>
+          <span className="xs muted">Payment happens on SoundzRoot only after the producer accepts — never pay outside the platform.</span>
+        </>
+      )}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { Waveform } from "./visuals";
 export interface BeatLite {
   id: string; title: string; genre: string; mood?: string; bpm: number; key: string; hue: number; artSeed: number;
   coverUrl?: string | null; coverThumbUrl?: string | null;
-  waveform: number[] | null; previewUrl: string | null; fromMinor: number | null; hasFree?: boolean; status?: string;
+  waveform: number[] | null; previewUrl: string | null; fromMinor: number | null; hasFree?: boolean; hasOffer?: boolean; status?: string;
   producer: { name: string; slug: string };
 }
 
@@ -58,7 +58,7 @@ export function BeatCard({ beat, queue, index = 0 }: { beat: BeatLite; queue?: B
         <span className="muted small truncate">{beat.producer.name}</span>
         <div className="row between" style={{ marginTop: 6 }}>
           <div className="tags"><span className="tag">{beat.genre}</span><span className="tag">{beat.bpm} BPM</span></div>
-          <span className="price">{beat.fromMinor != null ? money(beat.fromMinor) : "Free"}</span>
+          <span className="price">{beat.fromMinor != null ? money(beat.fromMinor) : beat.hasOffer ? "Make an offer" : "Free"}</span>
         </div>
       </div>
     </Link>
@@ -75,7 +75,7 @@ export function BeatRow({ beat, queue, index }: { beat: BeatLite; queue?: BeatLi
       <Artwork seed={beat.artSeed} hue={beat.hue} size={56} src={beat.coverThumbUrl}>
         <div className={`art-play ${current ? "show" : ""}`}><PlayButton beat={beat} queue={queue} size={34} /></div>
       </Artwork>
-      <Link href={`/beats/${beat.id}`} style={{ minWidth: 0 }}>
+      <Link href={`/beats/${beat.id}`} style={{ minWidth: 0 }} title={`${beat.title} — ${beat.producer.name} · ${beat.genre} · ${beat.bpm} BPM · ${beat.key}`}>
         <div style={{ fontWeight: 750, fontFamily: "var(--font-display)" }} className="truncate">{beat.title}</div>
         <div className="muted small truncate">{beat.producer.name} · {beat.genre} · {beat.bpm} BPM · {beat.key}</div>
       </Link>
@@ -92,7 +92,7 @@ export function BeatRow({ beat, queue, index }: { beat: BeatLite; queue?: BeatLi
         />
       </div>
       <div style={{ textAlign: "right" }}>
-        <div style={{ fontWeight: 800 }} className="gold">{beat.fromMinor != null ? money(beat.fromMinor) : "Free"}</div>
+        <div style={{ fontWeight: 800 }} className="gold">{beat.fromMinor != null ? money(beat.fromMinor) : beat.hasOffer ? "Make an offer" : "Free"}</div>
         {beat.hasFree && <div className="xs teal">Free promo tier</div>}
       </div>
       <div className="actions" style={{ textAlign: "right" }}>

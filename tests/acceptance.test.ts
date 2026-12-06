@@ -258,7 +258,7 @@ test("Email preferences: categories can be switched off; account and safety emai
   const prefs = await import("../src/server/email/prefs.ts");
   const u = mk("prefs@soundroot.test", ["artist", "beatmaker"]);
   // Everything on by default.
-  assert.deepEqual(prefs.getEmailPrefs(u.id), { all: true, sales: true, orders: true, bookings: true, projects: true });
+  assert.deepEqual(prefs.getEmailPrefs(u.id), { all: true, sales: true, orders: true, bookings: true, projects: true, offers: true });
   assert.equal(prefs.notificationEmailAllowed(u.id, "sale"), true);
   // Turn one category off.
   prefs.setEmailPrefs(u.id, { sales: false });
@@ -444,4 +444,63 @@ test("Beat cover art: square WebP, accent hue from the art, draft covers private
   await assert.rejects(covers.setBeatCover(producer, draft, { name: "s.jpg", type: "image/jpeg", data: small }), (e: any) => e.status === 400);
   await assert.rejects(covers.setBeatCover(producer, draft, { name: "x.png", type: "image/png", data: new TextEncoder().encode("nope".repeat(50)) }), (e: any) => e.status === 400);
   await assert.rejects(covers.setBeatCover(buyerA, draft, { name: "g.png", type: "image/png", data: grey }), (e: any) => e.status === 403);
+});
+
+test("Negotiable exclusive: offers instead of a price; accepted price is what the buyer pays; others close on sale", async () => {
+  const offers = await import("../src/server/modules/offers.ts");
+  const b = catalog.createBeat(producer, { title: "Offer Me", genre: "Afrobeats", bpm: 104, key: "D minor" }).id;
+  // Only the exclusive can be open to offers; it needs no price.
+  assert.throws(() => catalog.setLicenses(producer, b, [{ tier: "basic", enabled: true, priceMode: "offer" }]), /Only the Exclusive/);
+  catalog.setLicenses(producer, b, [{ tier: "basic", enabled: true, price: 150 }, { tier: "exclusive", enabled: true, priceMode: "offer", terms: { ...catalog.defaultTerms("exclusive", "Tester"), includedFiles: ["mp3", "wav"] } }]);
+  catalog.attachBeatAudio(producer, b, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  await drain();
+  catalog.setBeatStatus(producer, b, "publish", true);
+  const pub = catalog.getBeat(b, buyerA);
+  const excl = pub.licenses.find((l: any) => l.tier === "exclusive")!;
+  assert.equal(excl.priceMode, "offer");
+  assert.equal(pub.fromMinor, 15000); // "from" price ignores the open-to-offers exclusive
+  assert.equal(pub.hasOffer, true);
+  // You can't buy it outright, or with someone else's / a pending offer.
+  rejects(() => billing.createBeatOrder(buyerA, { licenseVersionId: excl.id, acceptTerms: true }), 400);
+  // Offers: need an amount or a message; one open offer per buyer; not on your own beat.
+  rejects(() => offers.makeOffer(buyerA, b, {}), 400);
+  const oA = offers.makeOffer(buyerA, b, { amount: 2500, message: "Love this, for my debut single" });
+  rejects(() => offers.makeOffer(buyerA, b, { amount: 3000 }), 409);
+  rejects(() => offers.makeOffer(producer, b, { amount: 3000 }), 400);
+  const oB = offers.makeOffer(buyerB, b, { message: "What's your best price for exclusive?" });
+  assert.ok(one("SELECT 1 FROM notifications WHERE user_id=? AND kind='offer'", producer.id));
+  assert.equal(offers.sellerOffers(producer).filter((o: any) => o.beatId === b).length, 2);
+  rejects(() => billing.createBeatOrder(buyerA, { licenseVersionId: excl.id, acceptTerms: true, offerId: oA.id }), 409); // still pending
+  // Only the seller responds; accepting needs a price when the buyer didn't give one.
+  rejects(() => offers.respondOffer(mk("p2@test.dev", ["beatmaker"]), oA.id, { action: "accept" }), 403);
+  rejects(() => offers.respondOffer(producer, oB.id, { action: "accept" }), 400);
+  offers.respondOffer(producer, oA.id, { action: "accept", amount: 2800, note: "Meet you at 2,800" });
+  assert.equal(catalog.getBeat(b, buyerA).myOffer!.acceptedMinor, 280000);
+  // Buyer B can't use A's offer; A pays exactly the agreed price.
+  rejects(() => billing.createBeatOrder(buyerB, { licenseVersionId: excl.id, acceptTerms: true, offerId: oA.id }), 404);
+  const { orderId } = billing.createBeatOrder(buyerA, { licenseVersionId: excl.id, acceptTerms: true, offerId: oA.id });
+  assert.equal(billing.getOrder(buyerA, orderId).totalMinor, 280000);
+  pay(orderId, buyerA);
+  assert.equal(one("SELECT status FROM beats WHERE id=?", b).status, "exclusive_sold");
+  assert.equal(one("SELECT status FROM exclusive_offers WHERE id=?", oA.id).status, "purchased");
+  assert.equal(one("SELECT status FROM exclusive_offers WHERE id=?", oB.id).status, "closed");
+  assert.ok(one("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE '%has been sold%'", buyerB.id));
+  // Declines, withdrawals and expiry on a second beat.
+  const b2 = catalog.createBeat(producer, { title: "Offer Me Too", genre: "Afrobeats", bpm: 100, key: "A minor" }).id;
+  catalog.setLicenses(producer, b2, [{ tier: "exclusive", enabled: true, priceMode: "offer", terms: { ...catalog.defaultTerms("exclusive", "Tester"), includedFiles: ["mp3", "wav"] } }]);
+  catalog.attachBeatAudio(producer, b2, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  await drain();
+  catalog.setBeatStatus(producer, b2, "publish", true);
+  const d1 = offers.makeOffer(buyerA, b2, { amount: 100 });
+  offers.respondOffer(producer, d1.id, { action: "decline", note: "Too low" });
+  rejects(() => offers.respondOffer(producer, d1.id, { action: "accept", amount: 200 }), 409);
+  const w1 = offers.makeOffer(buyerA, b2, { amount: 900 }); // allowed again after a decline
+  offers.withdrawOffer(buyerA, w1.id);
+  const e1 = offers.makeOffer(buyerA, b2, { amount: 1000 });
+  offers.respondOffer(producer, e1.id, { action: "accept" });
+  run("UPDATE exclusive_offers SET expires_at=? WHERE id=?", "2000-01-01T00:00:00.000Z", e1.id);
+  const excl2 = catalog.getBeat(b2, buyerA).licenses[0];
+  rejects(() => billing.createBeatOrder(buyerA, { licenseVersionId: excl2.id, acceptTerms: true, offerId: e1.id }), 409);
+  await tick();
+  assert.equal(one("SELECT status FROM exclusive_offers WHERE id=?", e1.id).status, "expired");
 });

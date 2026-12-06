@@ -10,6 +10,7 @@ export const EMAIL_CATEGORIES = [
   { id: "orders", label: "Orders & payments", description: "Licenses ready, payment receipts and failed payments.", kinds: ["order", "payment"] },
   { id: "bookings", label: "Studio bookings", description: "Sessions confirmed, assigned, rescheduled or cancelled.", kinds: ["booking"] },
   { id: "projects", label: "Projects & messages", description: "New mix versions, comments, approvals, deliveries and messages.", kinds: ["project", "message"] },
+  { id: "offers", label: "Offers on exclusives", description: "New offers, accepted or declined offers, and offer deadlines.", kinds: ["offer"] },
 ] as const;
 
 export type EmailCategory = (typeof EMAIL_CATEGORIES)[number]["id"];

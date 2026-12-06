@@ -774,3 +774,10 @@ body:has(.lightbox) .mobile-nav, body:has(.lightbox) .playerbar { visibility: hi
 .beat-card { display: flex; flex-direction: column; }
 .beat-card .meta { flex: 1; grid-template-rows: auto auto 1fr; }
 .beat-card .meta .row.between:last-child { align-self: end; }
+
+/* ---------- Negotiable exclusives */
+.price-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.price-mode .xs { flex-basis: 100%; }
+.offer-card { border-left: 3px solid var(--plum); }
+.offer-msg { padding: 10px 14px; border-radius: 12px; background: rgba(155, 123, 240, 0.08); border: 1px solid rgba(155, 123, 240, 0.22); font-size: 0.9rem; color: var(--text-2); overflow-wrap: anywhere; }
+.license .lprice.offer { font-size: 1.15rem; color: #c4b2ff; }

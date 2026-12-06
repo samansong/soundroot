@@ -38,6 +38,8 @@ function migrate(conn: DatabaseSync) {
   addColumn("rooms", "active", "INTEGER NOT NULL DEFAULT 1");
   addColumn("beats", "cover_asset_id", "TEXT REFERENCES assets(id)");
   addColumn("beats", "cover_thumb_asset_id", "TEXT REFERENCES assets(id)");
+  addColumn("license_versions", "price_mode", "TEXT NOT NULL DEFAULT 'fixed'");
+  addColumn("license_templates", "price_mode", "TEXT NOT NULL DEFAULT 'fixed'");
 }
 
 // Rows are loosely typed at the SQL boundary; services shape them into typed DTOs.

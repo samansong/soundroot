@@ -14,7 +14,7 @@ export type Terms = {
   includedFiles: ("mp3" | "wav" | "stems")[];
   exclusive?: boolean;
 };
-export type TierRow = { tier: string; enabled: boolean; price: number; terms: Terms };
+export type TierRow = { tier: string; enabled: boolean; price: number; priceMode?: "fixed" | "offer"; terms: Terms };
 
 export const TIER_META: Record<string, { name: string; hint: string; color: string }> = {
   free: { name: "Free promo", hint: "Non-commercial — great for discovery", color: "var(--muted)" },
@@ -89,6 +89,7 @@ export function TierCard({ row, onChange }: { row: TierRow; onChange: (r: TierRo
   const [open, setOpen] = useState(false);
   const m = TIER_META[row.tier];
   const needsStems = row.terms.includedFiles.includes("stems");
+  const offer = row.tier === "exclusive" && row.priceMode === "offer";
   return (
     <div className={`card flat tier-card ${row.enabled ? "" : "off"}`} style={{ ["--tc" as any]: m.color }}>
       <div className="tier-head">
@@ -96,13 +97,22 @@ export function TierCard({ row, onChange }: { row: TierRow; onChange: (r: TierRo
           <input type="checkbox" checked={row.enabled} onChange={(e) => onChange({ ...row, enabled: e.target.checked })} />
           <span><b>{m.name}</b><div className="xs muted">{m.hint}</div></span>
         </label>
-        {row.tier === "free" ? <span className="badge neutral plain">Free</span> : (
+        {row.tier === "free" ? <span className="badge neutral plain">Free</span> : offer ? (
+          <span className="badge plum plain">Open to offers</span>
+        ) : (
           <label className="price-field">
             <span>GHS</span>
             <input className="input" type="number" min={1} inputMode="decimal" value={row.price} disabled={!row.enabled} onChange={(e) => onChange({ ...row, price: Number(e.target.value) })} aria-label={`${m.name} price in GHS`} />
           </label>
         )}
       </div>
+      {row.tier === "exclusive" && row.enabled && (
+        <div className="price-mode" role="radiogroup" aria-label="Exclusive pricing">
+          <button type="button" role="radio" aria-checked={!offer} className={`chip ${!offer ? "on" : ""}`} onClick={() => onChange({ ...row, priceMode: "fixed" })}>Fixed price</button>
+          <button type="button" role="radio" aria-checked={offer} className={`chip ${offer ? "on" : ""}`} onClick={() => onChange({ ...row, priceMode: "offer" })}>Open to offers</button>
+          <span className="xs muted">{offer ? "No price shown. Buyers send you offers; you accept the one you like at a final price, and they check out at that price." : "Buyers can purchase instantly at your price."}</span>
+        </div>
+      )}
       <button type="button" className="tier-summary" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!row.enabled}>
         <span className="small text-2">{termsSummary(row.terms)}</span>
         <span className="small" style={{ fontWeight: 700, color: "var(--gold)" }}>{open ? "Done" : "Edit terms"}</span>

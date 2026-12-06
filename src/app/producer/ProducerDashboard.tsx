@@ -9,14 +9,19 @@ import { TierCard, type TierRow } from "./LicenseEditor";
 import { CoverArtField } from "./CoverArtField";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
-type Tab = "catalog" | "upload" | "licenses" | "sales" | "payouts" | "profile";
-type Template = { tier: string; enabled: boolean; priceMinor: number; terms: TierRow["terms"]; custom: boolean };
+type Tab = "catalog" | "upload" | "licenses" | "offers" | "sales" | "payouts" | "profile";
+type Template = { tier: string; enabled: boolean; priceMinor: number; priceMode: "fixed" | "offer"; terms: TierRow["terms"]; custom: boolean };
 
 export function ProducerDashboard() {
   const [tab, setTab] = useState<Tab>("catalog");
   const [data, setData] = useState<Catalog | null>(null);
   const [sales, setSales] = useState<{ rows: any[]; payouts: any[] } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [pendingOffers, setPendingOffers] = useState(0);
+  const loadOffers = useCallback(() => api<any[]>("/api/v1/producer/offers").then((o) => setPendingOffers(o.filter((x) => x.status === "pending").length)).catch(() => {}), []);
+  useEffect(() => { void loadOffers(); }, [loadOffers]);
+  // Deep link from offer notifications: /producer?tab=offers
+  useEffect(() => { if (new URLSearchParams(location.search).get("tab") === "offers") setTab("offers"); }, []);
   const load = useCallback(async () => {
     const [c, s] = await Promise.all([api<Catalog>("/api/v1/producer"), api("/api/v1/producer/sales")]);
     setData(c); setSales(s);
@@ -42,10 +47,11 @@ export function ProducerDashboard() {
         <div className="card stat"><div className="label-sm">Net earnings</div><div className="value gold">{money(data.stats.netMinor)}</div><div className="delta muted">after commission & fees</div></div>
         <div className="card stat"><div className="label-sm">Available to pay out</div><div className="value teal">{money(data.stats.availableMinor)}</div></div>
       </div>
-      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licenses" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licenses" }, { value: "offers", label: pendingOffers ? `Offers (${pendingOffers})` : "Offers" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
       {tab === "catalog" && <CatalogTable beats={data.beats} reload={load} onEdit={(id) => { setEditing(id); setTab("upload"); }} />}
       {tab === "upload" && <UploadWizard key={editing ?? "new"} beat={data.beats.find((b) => b.id === editing)} reload={load} done={() => { setEditing(null); setTab("catalog"); }} />}
       {tab === "licenses" && <LicenseDefaults reload={load} />}
+      {tab === "offers" && <OffersInbox onChange={loadOffers} />}
       {tab === "sales" && sales && <Sales rows={sales.rows} />}
       {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} />}
       {tab === "profile" && <Profile profile={data.profile} reload={load} />}
@@ -108,8 +114,8 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
     void api<Template[]>("/api/v1/producer/licenses").then((tpl) => setTiers(tpl.map((t) => {
       const cur = beat?.licenses?.find((l: any) => l.tier === t.tier);
       return cur
-        ? { tier: t.tier, enabled: true, price: cur.price_minor / 100, terms: cur.terms }
-        : { tier: t.tier, enabled: beat?.licenses?.length ? false : t.enabled, price: t.priceMinor / 100, terms: t.terms };
+        ? { tier: t.tier, enabled: true, price: cur.price_minor ? cur.price_minor / 100 : t.priceMinor / 100, priceMode: cur.price_mode ?? "fixed", terms: cur.terms }
+        : { tier: t.tier, enabled: beat?.licenses?.length ? false : t.enabled, price: t.priceMinor / 100, priceMode: t.priceMode, terms: t.terms };
     })));
   }, [beat]);
   const live = beat?.status === "published";
@@ -307,7 +313,7 @@ function LicenseDefaults({ reload }: { reload: () => Promise<void> }) {
   const toast = useToast();
   const { busy, run } = useAsync();
   const [rows, setRows] = useState<TierRow[] | null>(null);
-  const toRows = (tpl: Template[]) => tpl.map((t) => ({ tier: t.tier, enabled: t.enabled, price: t.priceMinor / 100, terms: t.terms }));
+  const toRows = (tpl: Template[]) => tpl.map((t) => ({ tier: t.tier, enabled: t.enabled, price: t.priceMinor ? t.priceMinor / 100 : 3500, priceMode: t.priceMode, terms: t.terms }));
   useEffect(() => { void api<Template[]>("/api/v1/producer/licenses").then((t) => setRows(toRows(t))); }, []);
   if (!rows) return <div className="muted">Loading license defaults…</div>;
   const save = () => run(async () => { setRows(toRows(await api<Template[]>("/api/v1/producer/licenses", { method: "PUT", json: rows }))); }, "License defaults saved");
@@ -328,6 +334,65 @@ function LicenseDefaults({ reload }: { reload: () => Promise<void> }) {
         <button className="btn btn-primary" disabled={busy} onClick={save}>Save defaults</button>
         <button className="btn" disabled={busy} onClick={() => confirm("Apply these licenses to all your beats that aren't locked? Each changed beat gets a new license version; past buyers keep their terms.") && apply()}>Apply to all my beats</button>
       </div>
+    </div>
+  );
+}
+
+type Offer = { id: string; beatId: string; beatTitle: string; status: string; amountMinor: number | null; acceptedMinor: number | null; message: string; sellerNote: string; buyerName: string; expiresAt: string | null; createdAt: string };
+
+/** Offers buyers have sent on exclusives that are open to offers. */
+function OffersInbox({ onChange }: { onChange: () => void }) {
+  const [offers, setOffers] = useState<Offer[] | null>(null);
+  const load = useCallback(() => api<Offer[]>("/api/v1/producer/offers").then(setOffers), []);
+  useEffect(() => { void load(); }, [load]);
+  if (!offers) return <div className="muted">Loading offers…</div>;
+  if (!offers.length) return <div className="empty">No offers yet. Set an Exclusive license to <b>Open to offers</b> under Prices & terms, and buyers can send you offers.</div>;
+  return <div className="stack">{offers.map((o) => <OfferCard key={o.id} o={o} done={() => { void load(); onChange(); }} />)}</div>;
+}
+
+const OFFER_STATUS: Record<string, [string, string]> = {
+  pending: ["warn", "Waiting for you"], accepted: ["ok", "Accepted — awaiting payment"], declined: ["neutral", "Declined"],
+  withdrawn: ["neutral", "Withdrawn"], expired: ["neutral", "Expired"], purchased: ["ok", "Sold"], closed: ["neutral", "Closed"],
+};
+
+function OfferCard({ o, done }: { o: Offer; done: () => void }) {
+  const { busy, run } = useAsync();
+  const [price, setPrice] = useState(o.amountMinor ? o.amountMinor / 100 : 0);
+  const [note, setNote] = useState("");
+  const [tone, label] = OFFER_STATUS[o.status] ?? ["neutral", o.status];
+  const respond = (action: "accept" | "decline") => run(async () => {
+    await api(`/api/v1/offers/${o.id}`, { method: "PATCH", json: { action, amount: action === "accept" ? price : undefined, note } });
+    done();
+  }, action === "accept" ? "Offer accepted — the buyer has 72 hours to pay" : "Offer declined");
+  return (
+    <div className="card offer-card stack">
+      <div className="row between wrap">
+        <div style={{ minWidth: 0 }}>
+          <Link href={`/beats/${o.beatId}`} className="truncate" style={{ fontWeight: 750, display: "block" }}>{o.beatTitle}</Link>
+          <div className="muted small">{o.buyerName} · {new Date(o.createdAt).toLocaleString()}</div>
+        </div>
+        <span className={`badge ${tone}`}>{label}</span>
+      </div>
+      <div className="row wrap" style={{ gap: 18 }}>
+        <div><div className="xs muted">Offer</div><b className="gold" style={{ fontSize: "1.2rem" }}>{o.amountMinor ? money(o.amountMinor) : "No amount — wants your price"}</b></div>
+        {o.acceptedMinor && <div><div className="xs muted">Agreed price</div><b className="teal" style={{ fontSize: "1.2rem" }}>{money(o.acceptedMinor)}</b></div>}
+        {o.status === "accepted" && o.expiresAt && <div><div className="xs muted">Pay by</div><b>{new Date(o.expiresAt).toLocaleString()}</b></div>}
+      </div>
+      {o.message && <div className="offer-msg">“{o.message}”</div>}
+      {o.sellerNote && <div className="xs muted">Your note: {o.sellerNote}</div>}
+      {o.status === "pending" && (
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="field-row">
+            <label className="label">Accept at (GHS)<input className="input" type="number" min={1} value={price || ""} placeholder="Your price" onChange={(e) => setPrice(Number(e.target.value))} /></label>
+            <label className="label">Note to buyer (optional)<input className="input" maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Deal — includes stems" /></label>
+          </div>
+          <div className="row wrap">
+            <button className="btn btn-teal" disabled={busy || !price} onClick={() => respond("accept")}>Accept{price ? ` at ${money(Math.round(price * 100))}` : ""}</button>
+            <button className="btn btn-ghost" disabled={busy} onClick={() => confirm("Decline this offer? The buyer can send a new one.") && respond("decline")}>Decline</button>
+          </div>
+          <span className="xs muted">Accepting lets only this buyer check out the exclusive at that price for 72 hours. Other buyers can still make offers until it sells.</span>
+        </div>
+      )}
     </div>
   );
 }

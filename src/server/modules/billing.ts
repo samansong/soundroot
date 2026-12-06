@@ -6,6 +6,7 @@ import { addMinutes, all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, hasRole, requireActor, requireRole, requireVerified } from "../auth.ts";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
+import { acceptedOfferForCheckout, settleOffersAfterExclusiveSale } from "./offers.ts";
 import { BEAT_COMMISSION_BPS, BOOKING_COMMISSION_BPS, PROVIDER_FEE_BPS, bps, formatMoney } from "../money.ts";
 import { signUrl } from "../storage.ts";
 import { registerJob, registerSweep, enqueue } from "../queue.ts";
@@ -20,7 +21,7 @@ const orderRef = () => `SR-${new Date().getFullYear()}-${crypto.randomBytes(3).t
 // ---------------- Orders
 export function createBeatOrder(actorIn: Actor | null, input: unknown) {
   const actor = requireVerified(actorIn);
-  const { licenseVersionId, acceptTerms } = z.object({ licenseVersionId: z.string().uuid(), acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the license terms" }) }) }).parse(input);
+  const { licenseVersionId, acceptTerms, offerId } = z.object({ licenseVersionId: z.string().uuid(), acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the license terms" }) }), offerId: z.string().uuid().optional() }).parse(input);
 
   return tx(() => {
     // Server-side price + availability validation: never trust client-sent amounts.
@@ -29,6 +30,14 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
     const beat = one("SELECT b.*, p.user_id seller_id, p.display_name producer FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", lic.beat_id)!;
     if (beat.status !== "published") throw conflict("This beat is no longer available");
     if (beat.seller_id === actor.id) throw badRequest("You can't buy your own beat");
+    // Price: the license's fixed price, or — for exclusives open to offers — the price agreed with this buyer.
+    let price = lic.price_minor as number;
+    let offer: { id: string; accepted_minor: number } | null = null;
+    if (lic.price_mode === "offer") {
+      if (!offerId) throw badRequest("This exclusive is open to offers — make an offer first", "offer_required");
+      offer = acceptedOfferForCheckout(offerId, actor.id, lic.id);
+      price = offer.accepted_minor;
+    } else if (offerId) throw badRequest("This license has a fixed price");
 
     const orderId = uuid();
     const expires = addMinutes(new Date(), ORDER_TTL_MIN);
@@ -41,20 +50,21 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
       );
       if (Number(r.changes) !== 1) throw conflict("Another buyer is checking out this exclusive right now. Try again in a few minutes.", "exclusive_held");
     }
-    const free = lic.price_minor === 0;
+    const free = price === 0;
     insert("orders", {
       id: orderId, reference: orderRef(), buyer_id: actor.id, kind: "beat", status: free ? "paid" : "pending",
-      total_minor: lic.price_minor, currency: lic.currency, expires_at: free ? null : expires, created_at: now(), paid_at: free ? now() : null,
+      total_minor: price, currency: lic.currency, expires_at: free ? null : expires, created_at: now(), paid_at: free ? now() : null,
     });
+    if (offer) run("UPDATE exclusive_offers SET order_id=? WHERE id=?", orderId, offer.id);
     const itemId = uuid();
     insert("order_items", {
       id: itemId, order_id: orderId, beat_id: beat.id, license_version_id: lic.id, seller_user_id: beat.seller_id,
-      description: `${beat.title} — ${lic.name} (v${lic.version})`, price_minor: lic.price_minor,
+      description: `${beat.title} — ${lic.name} (v${lic.version})${offer ? " · agreed price" : ""}`, price_minor: price,
       // Immutable snapshot of exactly what was accepted.
       license_snapshot_json: JSON.stringify({ licenseVersionId: lic.id, tier: lic.tier, name: lic.name, version: lic.version, terms: JSON.parse(lic.terms_json), beat: { id: beat.id, title: beat.title, producer: beat.producer, bpm: beat.bpm, key: beat.musical_key }, copyrightNotice: COPYRIGHT_NOTICE }),
       terms_accepted_at: now(),
     });
-    audit(actor.id, "order.create", "order", orderId, { licenseVersionId, accepted: true });
+    audit(actor.id, "order.create", "order", orderId, { licenseVersionId, accepted: true, offerId: offer?.id });
     if (free) grantEntitlements(orderId);
     return { orderId, free };
   });
@@ -298,6 +308,7 @@ function grantEntitlements(orderId: string) {
       // BM-05: unpublish after confirmed exclusive sale; existing non-exclusive licenses remain valid.
       run("UPDATE beats SET status='exclusive_sold', exclusive_hold_order_id=NULL, exclusive_hold_until=NULL WHERE id=?", item.beat_id);
       audit(null, "beat.exclusive_sold", "beat", item.beat_id, { orderId });
+      settleOffersAfterExclusiveSale(item.beat_id, orderId);
     }
     notify(item.seller_user_id, "sale", "You made a sale 🎉", item.description, "/producer");
   }

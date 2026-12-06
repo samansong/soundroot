@@ -14,6 +14,7 @@ const first = (name: string) => name.trim().split(/\s+/)[0] || "there";
 /** Per-notification-type look: emoji, label and accent colour. */
 const KINDS: Record<string, { icon: string; label: string; color: string }> = {
   sale: { icon: "💸", label: "New sale", color: C.gold },
+  offer: { icon: "🤝", label: "Exclusive offer", color: C.plum },
   order: { icon: "🎧", label: "Your order", color: C.teal },
   payment: { icon: "💳", label: "Payment", color: C.teal },
   booking: { icon: "🎙️", label: "Studio booking", color: C.teal },
