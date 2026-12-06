@@ -378,11 +378,11 @@ function Projects({ studioId, manager }: { studioId: string; manager: boolean })
             <label className="label">Revisions<input className="input" type="number" min={0} max={20} value={f.revisionAllowance} onChange={(e) => setF({ ...f, revisionAllowance: e.target.value })} /></label>
           </div>
           <label className="label">Deliverables<textarea className="textarea" value={f.deliverables} onChange={(e) => setF({ ...f, deliverables: e.target.value })} /></label>
-          <span className="xs muted">Clients with a SoundzRoot account are added as project members so they can review and approve.</span>
+          <span className="xs muted">The client gets every mix to review and approve. If they don't have a SoundzRoot account yet, we email them an invite (add their email in Clients).</span>
           <button className="btn btn-teal" disabled={busy || !f.title || !f.clientId} onClick={() => run(async () => {
-            const r = await api<{ id: string }>("/api/v1/projects", { method: "POST", json: { studioId, title: f.title, clientId: f.clientId, engineerId: f.engineerId || null, priceMajor: Number(f.priceMajor) || 0, dueDate: f.dueDate || null, revisionAllowance: Number(f.revisionAllowance), deliverables: f.deliverables } });
+            const r = await api<{ id: string; clientAccess?: string }>("/api/v1/projects", { method: "POST", json: { studioId, title: f.title, clientId: f.clientId, engineerId: f.engineerId || null, priceMajor: Number(f.priceMajor) || 0, dueDate: f.dueDate || null, revisionAllowance: Number(f.revisionAllowance), deliverables: f.deliverables } });
             router.push(`/projects/${r.id}`);
-          }, "Project created")}>Create project</button>
+          }, "Project created — the client will be notified")}>Create project</button>
         </div>
       </Modal>
     </div>

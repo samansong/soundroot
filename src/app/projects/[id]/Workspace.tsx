@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconCheck, IconDownload, IconLock, IconPause, IconPlay, IconUnlock, IconUpload } from "@/components/icons";
+import { IconCheck, IconDownload, IconLock, IconPause, IconPlay, IconShare, IconUnlock, IconUpload } from "@/components/icons";
 import { player, usePlayer, type Track } from "@/components/player-store";
 import { api, Avatar, computePeaks, Modal, money, StatusBadge, Tabs, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 import { fmtTime, Spectrum, Waveform, type Marker } from "@/components/visuals";
@@ -19,6 +19,7 @@ export function Workspace({ initial }: { initial: Project }) {
   const [pinTime, setPinTime] = useState(true);
   const [kind, setKind] = useState<"comment" | "revision_request">("comment");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const { busy, run } = useAsync();
   const v = p.versions.find((x: any) => x.id === vid) ?? p.versions[0];
@@ -84,6 +85,8 @@ export function Workspace({ initial }: { initial: Project }) {
         </div>
       </header>
 
+      {p.clientAccess && p.clientAccess.status !== "joined" && <ClientAccessNotice projectId={p.id} access={p.clientAccess} clientName={p.client?.name} />}
+
       {p.versions.length === 0 ? (
         <div className="empty">No versions yet. {p.viewer.canUpload ? "Upload the first mix to start the review." : "Your engineer will upload the first mix here."}</div>
       ) : (
@@ -106,7 +109,10 @@ export function Workspace({ initial }: { initial: Project }) {
                     <div className="muted xs">v{v.number} · uploaded by {v.uploader} · {new Date(v.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</div>
                   </div>
                 </div>
-                <Spectrum hue={p.hue} bars={14} />
+                <div className="row" style={{ gap: 10 }}>
+                  <button className="btn btn-sm btn-glass" onClick={() => setShareOpen(true)}><IconShare width={15} />Share</button>
+                  <Spectrum hue={p.hue} bars={14} />
+                </div>
               </div>
               <div style={{ paddingTop: 12 }}>
                 <Waveform peaks={v.waveform} progress={duration ? time / duration : 0} duration={duration} height={110} hue={p.hue} markers={markers} active={current}
@@ -120,7 +126,7 @@ export function Workspace({ initial }: { initial: Project }) {
             </div>
 
             <div className="row between wrap">
-              <Tabs value={tab} onChange={setTab} items={[{ value: "feedback", label: `Feedback (${v.comments.length})` }, { value: "messages", label: `Messages (${p.messages.length})` }, { value: "files", label: "Delivery" }]} />
+              <Tabs value={tab} onChange={setTab} items={[{ value: "feedback", label: `Feedback (${v.comments.length + (v.guestFeedback?.length ?? 0)})` }, { value: "messages", label: `Messages (${p.messages.length})` }, { value: "files", label: "Delivery" }]} />
               <span className="small muted">Revisions used {p.revisionsUsed}/{p.revisionAllowance}</span>
             </div>
 
@@ -148,6 +154,24 @@ export function Workspace({ initial }: { initial: Project }) {
                         {c.timestamp_ms != null && <span className="xs muted">#{markers.findIndex((m) => m.id === c.id) + 1}</span>}
                       </div>
                       <div style={{ marginTop: 2 }}>{c.body}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === "feedback" && v.guestFeedback?.length > 0 && (
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="eyebrow" style={{ marginTop: 6 }}>From share links</div>
+                {v.guestFeedback.map((g: any) => (
+                  <div key={g.id} className="comment guest">
+                    {g.timestamp_ms != null ? <button className="ts" onClick={() => seekMs(g.timestamp_ms)}>{fmtTime(g.timestamp_ms / 1000)}</button> : <span className="ts" style={{ opacity: 0.5 }}>—</span>}
+                    <div>
+                      <div className="row wrap" style={{ gap: 8 }}>
+                        <b className="small">{g.guest_name}</b><span className="badge neutral plain">Guest{g.link_label ? ` · ${g.link_label}` : ""}</span>
+                        <span className="xs muted">{new Date(g.created_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
+                      </div>
+                      <div style={{ marginTop: 2, overflowWrap: "anywhere" }}>{g.body}</div>
                     </div>
                   </div>
                 ))}
@@ -212,6 +236,7 @@ export function Workspace({ initial }: { initial: Project }) {
         </div>
       )}
 
+      {v && <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} version={v} projectTitle={p.title} />}
       <UploadVersion open={uploadOpen} onClose={() => setUploadOpen(false)} projectId={p.id} nextNumber={(p.versions[0]?.number ?? 0) + 1} onDone={async () => { const n = await refresh(); setVid(n.versions[0]?.id); }} />
     </div>
   );
@@ -303,5 +328,74 @@ function DeliverableUpload({ projectId, onDone }: { projectId: string; onDone: (
       }} />
       <IconUpload />{progress !== null ? `Uploading ${Math.round(progress * 100)}%` : "Add stems / extra files"}
     </label>
+  );
+}
+
+type Share = { id: string; url: string; label: string; allowFeedback: boolean; views: number; createdAt: string; createdBy: string | null };
+
+/** Create, copy and switch off listen-only links to one version. */
+function ShareModal({ open, onClose, version, projectTitle }: { open: boolean; onClose: () => void; version: any; projectTitle: string }) {
+  const toast = useToast();
+  const { busy, run } = useAsync();
+  const [links, setLinks] = useState<Share[] | null>(null);
+  const [label, setLabel] = useState("");
+  const [allowFeedback, setAllowFeedback] = useState(true);
+  useEffect(() => { if (open) void api<Share[]>(`/api/v1/versions/${version.id}/shares`).then(setLinks); }, [open, version.id]);
+  const full = (u: string) => `${location.origin}${u}`;
+  const copy = async (u: string) => {
+    const text = full(u);
+    if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) { try { await navigator.share({ title: projectTitle, text: `Listen to ${projectTitle} (${version.label})`, url: text }); return; } catch { /* fall back to copy */ } }
+    try { await navigator.clipboard.writeText(text); toast("Link copied", "ok"); } catch { toast("Copy the link from the list below", "info"); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title={`Share ${version.label}`}>
+      <div className="stack">
+        <p className="muted small">Anyone with the link can listen to <b>this version only</b> — no downloads, no access to the rest of the project. Switch a link off any time.</p>
+        <div className="card flat tight stack" style={{ gap: 10 }}>
+          <label className="label">Who is it for? (optional)<input className="input" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Manager, featured artist" /></label>
+          <label className="check"><input type="checkbox" checked={allowFeedback} onChange={(e) => setAllowFeedback(e.target.checked)} />Let listeners leave feedback</label>
+          <button className="btn btn-primary" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => {
+            const s = await api<Share>(`/api/v1/versions/${version.id}/shares`, { method: "POST", json: { label, allowFeedback } });
+            setLinks([s, ...(links ?? [])]); setLabel("");
+            await copy(s.url);
+          })}>Create link & copy</button>
+        </div>
+        {links === null ? <div className="muted small">Loading links…</div> : links.length === 0 ? <div className="muted small">No links yet.</div> : (
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="eyebrow">Active links</div>
+            {links.map((l) => (
+              <div key={l.id} className="share-row">
+                <div style={{ minWidth: 0 }}>
+                  <b className="small">{l.label || "Untitled link"}</b>
+                  <div className="xs muted">{l.views} view{l.views === 1 ? "" : "s"} · {l.allowFeedback ? "feedback on" : "listen only"}{l.createdBy ? ` · by ${l.createdBy}` : ""}</div>
+                  <div className="xs mono muted truncate">{full(l.url)}</div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn btn-sm" onClick={() => copy(l.url)}>Copy</button>
+                  <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => confirm("Switch this link off? Anyone using it will lose access.") && run(async () => { await api(`/api/v1/shares/${l.id}`, { method: "DELETE" }); setLinks(links.filter((x) => x.id !== l.id)); }, "Link switched off")}>Turn off</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** For the studio: whether the client can see this project yet. */
+function ClientAccessNotice({ projectId, access, clientName }: { projectId: string; access: { status: string; email: string | null; sentAt?: string }; clientName?: string }) {
+  const { busy, run } = useAsync();
+  const [a, setA] = useState(access);
+  const who = clientName ?? "The client";
+  const text = a.status === "invited" ? `${who} hasn't joined yet — we emailed an invite to ${a.email}${a.sentAt ? ` on ${new Date(a.sentAt).toLocaleDateString("en-GB")}` : ""}. They'll see every mix once they open it.`
+    : a.status === "expired" ? `${who}'s invite to ${a.email} expired.`
+    : a.status === "no_email" ? `${who} can't see this project — add their email in Studio → Clients, then send an invite.`
+    : `${who} can't see this project yet.`;
+  return (
+    <div className="notice warn row wrap between" style={{ gap: 10 }}>
+      <span style={{ overflowWrap: "anywhere" }}>{text}</span>
+      {a.status !== "no_email" && <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => { await api(`/api/v1/projects/${projectId}/invite`, { method: "POST" }); setA({ ...a, status: "invited", sentAt: new Date().toISOString() }); }, "Invite sent")}>{a.status === "invited" ? "Resend invite" : "Send invite"}</button>}
+    </div>
   );
 }

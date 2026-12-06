@@ -69,3 +69,4 @@ export const IconStar = I(<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-
 export const IconChevronLeft = I(<path d="M15 5l-7 7 7 7" />);
 export const IconChevronRight = I(<path d="M9 5l7 7-7 7" />);
 export const IconImage = I(<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 9" /></>);
+export const IconShare = I(<><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></>);

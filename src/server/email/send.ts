@@ -3,7 +3,7 @@
 // Without RESEND_API_KEY (local dev, tests) emails are logged instead of sent.
 import { one } from "../db.ts";
 import { enqueue, registerJob } from "../queue.ts";
-import { inviteEmail, notificationEmail, verifyEmail, welcomeEmail, type Rendered } from "./templates.ts";
+import { inviteEmail, notificationEmail, projectInviteEmail, verifyEmail, welcomeEmail, type Rendered } from "./templates.ts";
 import { issueVerificationToken } from "./verification-token.ts";
 import { notificationEmailAllowed, prefsPath, prefsToken } from "./prefs.ts";
 
@@ -14,6 +14,7 @@ type Job =
   | { kind: "notification"; key: string; userId: string; type: string; title: string; body: string; link?: string | null }
   | { kind: "welcome"; key: string; userId: string }
   | { kind: "verify"; key: string; userId: string }
+  | { kind: "project_invite"; key: string; to: string; clientName: string; studioName: string; inviterName: string; projectTitle: string; path: string }
   | { kind: "notice"; key: string; to: string; name: string; title: string; body: string; link?: string | null }
   | { kind: "invite"; key: string; to: string; studioName: string; inviterName: string; role: string; path: string; expiresInHours: number };
 
@@ -25,6 +26,9 @@ export function queueWelcomeEmail(userId: string) {
 }
 export function queueVerificationEmail(userId: string) {
   enqueue("send_email", { kind: "verify", key: `verify-${userId}-${Date.now()}`, userId } satisfies Job);
+}
+export function queueProjectInviteEmail(j: Omit<Extract<Job, { kind: "project_invite" }>, "kind">) {
+  enqueue("send_email", { kind: "project_invite", ...j } satisfies Job);
 }
 /** Security notices go to a specific address (e.g. the *old* email after a change) and are always sent. */
 export function queueSecurityNotice(to: string, name: string, title: string, body: string, link?: string) {
@@ -43,6 +47,7 @@ type Out = { to: string; mail: Rendered; key: string; unsubscribe?: string };
 
 function render(job: Job): Out | null {
   if (job.kind === "invite") return { to: job.to, mail: inviteEmail(job), key: job.key };
+  if (job.kind === "project_invite") return { to: job.to, mail: projectInviteEmail(job), key: job.key };
   if (job.kind === "notice") return { to: job.to, mail: notificationEmail({ name: job.name, type: "security", title: job.title, body: job.body, link: job.link }), key: job.key };
   const u = recipient(job.userId);
   if (!u) return null;

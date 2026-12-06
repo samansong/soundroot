@@ -7,6 +7,7 @@ import { queueVerificationEmail, queueWelcomeEmail } from "../email/send.ts";
 import { AppError, badRequest, conflict, unauthorized } from "../errors.ts";
 import { audit } from "../audit.ts";
 import { ensureProducerProfile } from "./catalog.ts";
+import { claimClientRecords } from "./project-sharing.ts";
 
 export const signupSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -104,6 +105,7 @@ export function verifyEmail(token: string): VerifyResult {
   run("UPDATE users SET email_verified_at=? WHERE id=? AND email_verified_at IS NULL", now(), v.user_id);
   run("UPDATE email_verifications SET used_at=? WHERE user_id=? AND used_at IS NULL", now(), v.user_id);
   audit(v.user_id, "user.email_verified", "user", v.user_id);
+  claimClientRecords(v.user_id); // join any studio projects where this email is the client
   return { status: "verified", name: v.name, email: v.email };
 }
 

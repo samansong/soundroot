@@ -489,3 +489,45 @@ CREATE TABLE IF NOT EXISTS exclusive_offers (
 CREATE INDEX IF NOT EXISTS offers_beat ON exclusive_offers(beat_id, status);
 CREATE INDEX IF NOT EXISTS offers_buyer ON exclusive_offers(buyer_id, created_at);
 CREATE INDEX IF NOT EXISTS offers_seller ON exclusive_offers(seller_user_id, created_at);
+
+-- Invites for studio clients who don't have a SoundzRoot account yet. Only a hash of the token is stored.
+CREATE TABLE IF NOT EXISTS project_invites (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  client_id TEXT NOT NULL REFERENCES clients(id),
+  email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by TEXT NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  accepted_at TEXT,
+  accepted_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_invites_project ON project_invites(project_id, created_at);
+
+-- Listen-only share links for a single mix version (e.g. for a manager or featured artist). Revocable.
+CREATE TABLE IF NOT EXISTS version_shares (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  project_id TEXT NOT NULL REFERENCES projects(id),
+  version_id TEXT NOT NULL REFERENCES audio_versions(id),
+  created_by TEXT NOT NULL REFERENCES users(id),
+  label TEXT NOT NULL DEFAULT '',
+  allow_feedback INTEGER NOT NULL DEFAULT 1,
+  views INTEGER NOT NULL DEFAULT 0,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS version_shares_version ON version_shares(version_id);
+
+-- Feedback left by people listening through a share link (no account needed).
+CREATE TABLE IF NOT EXISTS share_feedback (
+  id TEXT PRIMARY KEY,
+  share_id TEXT NOT NULL REFERENCES version_shares(id),
+  version_id TEXT NOT NULL REFERENCES audio_versions(id),
+  guest_name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  timestamp_ms INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS share_feedback_version ON share_feedback(version_id, created_at);

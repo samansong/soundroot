@@ -588,3 +588,72 @@ test("Account settings: details, photo, email change (re-verify + notice), passw
   rejects(() => identity.login({ email: "new@test.dev", password: pw }, "1.2.3.4"), 401);
   assert.ok(identity.login({ email: "new@test.dev", password: "brand-new-password-2" }, "1.2.3.4").userId);
 });
+
+test("Client invites: clients without an account are emailed; confirmed matching emails auto-join; invite links work once", async () => {
+  const sharing = await import("../src/server/modules/project-sharing.ts");
+  const identity = await import("../src/server/modules/identity.ts");
+  const { issueVerificationToken } = await import("../src/server/email/verification-token.ts");
+  // 1) Client added by hand with an email, no account yet → invite email queued, not a member.
+  const c1 = studio.upsertClient(owner, studioId, { name: "Walk-in Abena", email: "abena.walkin@test.dev" }).id;
+  const p1 = projects.createProject(owner, { studioId, title: "Walk-in Song", clientId: c1, priceMajor: 100 });
+  assert.equal(p1.clientAccess, "invited");
+  assert.ok(one("SELECT 1 FROM jobs WHERE type='send_email' AND payload LIKE '%project_invite%abena.walkin@test.dev%'"));
+  assert.equal(projects.getProject(owner, p1.id).clientAccess!.status, "invited");
+  // Signing up with that email does nothing until the address is confirmed…
+  const { userId } = identity.signup({ email: "abena.walkin@test.dev", name: "Abena", password: pw, roles: ["artist"] });
+  assert.equal(one("SELECT COUNT(*) n FROM project_members WHERE project_id=? AND user_id=?", p1.id, userId).n, 0);
+  // …then confirming it joins every project of that client.
+  identity.verifyEmail(issueVerificationToken(userId).path.split("/").pop()!);
+  assert.equal(projects.getProject(loadActor(userId), p1.id).viewer.role, "artist");
+  assert.equal(projects.getProject(owner, p1.id).clientAccess!.status, "joined");
+  // 2) Client whose email already belongs to a confirmed account → joined immediately, no invite.
+  const c2 = studio.upsertClient(owner, studioId, { name: "Buyer A", email: "a@test.dev" }).id;
+  assert.equal(projects.createProject(owner, { studioId, title: "Known Client Song", clientId: c2, priceMajor: 100 }).clientAccess, "member");
+  // 3) Invite link: accepted by whoever opens it signed in (it went to the client's inbox), once.
+  const c3 = studio.upsertClient(owner, studioId, { name: "Kojo", email: "kojo.other@test.dev" }).id;
+  const p3 = projects.createProject(owner, { studioId, title: "Kojo Song", clientId: c3, priceMajor: 100 });
+  const raw = JSON.parse(one("SELECT payload FROM jobs WHERE type='send_email' AND payload LIKE '%kojo.other@test.dev%' ORDER BY created_at DESC LIMIT 1").payload);
+  const token = raw.path.split("/").pop();
+  assert.equal(sharing.projectInviteInfo(token).projectTitle, "Kojo Song");
+  assert.match(sharing.projectInviteInfo(token).email, /^ko•••@test\.dev$/);
+  const kojo = mk("kojo.real@test.dev", ["artist"]);
+  sharing.acceptProjectInvite(kojo, token);
+  assert.equal(projects.getProject(kojo, p3.id).viewer.role, "artist");
+  rejects(() => sharing.acceptProjectInvite(buyerB, token), 409);
+  rejects(() => sharing.acceptProjectInvite(kojo, "x".repeat(32)), 404);
+  // No email on file → resend explains; only managers can resend.
+  const c4 = studio.upsertClient(owner, studioId, { name: "No Email" }).id;
+  const p4 = projects.createProject(owner, { studioId, title: "No Email Song", clientId: c4, priceMajor: 100 });
+  assert.equal(p4.clientAccess, "no_email");
+  rejects(() => sharing.resendProjectInvite(owner, p4.id), 400);
+  rejects(() => sharing.resendProjectInvite(eng, p1.id), 403);
+});
+
+test("Share links: members share one version, guests listen and leave feedback, links can be revoked", async () => {
+  const sharing = await import("../src/server/modules/project-sharing.ts");
+  const vId = one("SELECT id FROM audio_versions WHERE project_id=? ORDER BY version_number DESC LIMIT 1", projectId).id;
+  // The artist and the studio can share; outsiders can't.
+  const link = sharing.createShare(artist, vId, { label: "For my manager", allowFeedback: true });
+  assert.match(link.url, /^\/listen\/[A-Za-z0-9_-]{20,}$/);
+  rejects(() => sharing.createShare(buyerB, vId, {}), 404);
+  rejects(() => sharing.createShare(ownerB, vId, {}), 404);
+  const token = link.url.split("/").pop()!;
+  // Guests get one version, a short-lived stream URL and nothing else about the project.
+  const g = sharing.openShare(token);
+  assert.ok(g.streamUrl.includes("sig=") && g.streamUrl.includes("d=inline"));
+  assert.equal((g as any).package, undefined);
+  assert.equal((g as any).messages, undefined);
+  sharing.addGuestFeedback(token, { name: "Manager Kwame", body: "Hook hits hard — vocal a touch quiet at the drop", timestampMs: 42000 });
+  assert.throws(() => sharing.addGuestFeedback(token, { name: "", body: "hi there" }));
+  const seen = projects.getProject(artist, projectId).versions.find((x: any) => x.id === vId)!.guestFeedback;
+  assert.equal(seen[0].guest_name, "Manager Kwame");
+  assert.equal(seen[0].link_label, "For my manager");
+  assert.ok(one("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Guest feedback%'", owner.id));
+  // Feedback can be switched off per link; revoking kills the link for everyone.
+  const quiet = sharing.createShare(owner, vId, { allowFeedback: false });
+  rejects(() => sharing.addGuestFeedback(quiet.url.split("/").pop()!, { name: "X", body: "hello there" }), 403);
+  assert.equal(sharing.listShares(artist, vId).length, 2);
+  sharing.revokeShare(artist, link.id);
+  rejects(() => sharing.openShare(token), 404);
+  assert.equal(sharing.listShares(artist, vId).length, 1);
+});

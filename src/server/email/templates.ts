@@ -217,3 +217,25 @@ export function verifyEmail(d: { name: string; path: string; expiresInHours: num
     text: `Confirm your SoundzRoot email\n\nHi ${first(d.name)}, confirm your email address here:\n${href}\n\nThe link expires in ${d.expiresInHours} hours. If you didn't sign up, ignore this email.`,
   };
 }
+
+// ---------------------------------------------------------------- Project invite (studio client without an account)
+
+export function projectInviteEmail(d: { clientName: string; studioName: string; inviterName: string; projectTitle: string; path: string }): Rendered {
+  const href = abs(d.path);
+  const body = `
+    ${pill("🎚️&nbsp; Your project", C.plum)}
+    ${h1(`Review “${esc(d.projectTitle)}” on SoundzRoot`)}
+    ${p(`Hi ${esc(first(d.clientName))}, <b style="color:${C.text};">${esc(d.studioName)}</b> set up your project on SoundzRoot. Every mix they upload lands here — listen, leave comments at exact moments on the waveform, approve the version you love, and download your finals.`)}
+    <div style="margin-top:28px;">${button("Open my project", href, C.plum)}</div>
+    ${p("You'll create a free account (or sign in) the first time — it takes a minute.", `font-size:13px;line-height:20px;color:${C.muted};`)}
+    ${p(`Or paste this link into your browser:<br><a href="${esc(href)}" style="color:${C.muted};word-break:break-all;">${esc(href)}</a>`, "font-size:13px;line-height:20px;")}`;
+  return {
+    subject: `${d.studioName} shared your project “${d.projectTitle}”`,
+    html: layout({ preheader: `Listen, comment and approve your mixes from ${d.studioName}.`, hero: { img: "/email/studio.jpg", alt: "Studio session" }, body, footerNote: `You're receiving this because ${esc(d.studioName)} added you as a client on SoundzRoot.` }),
+    text: `${d.studioName} set up your project "${d.projectTitle}" on SoundzRoot.
+
+Open it here: ${href}
+
+Listen to mixes, comment, approve and download your finals.`,
+  };
+}

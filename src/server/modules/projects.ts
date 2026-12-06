@@ -6,6 +6,7 @@ import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { MAX_AUDIO_BYTES, MAX_ZIP_BYTES, putObject, signUrl, sniff } from "../storage.ts";
 import { decodeWav, durationMs, peaks } from "../audio/wav.ts";
+import { clientAccess, guestFeedbackFor, inviteProjectClient } from "./project-sharing.ts";
 
 type Access = { actor: Actor; project: any; role: "artist" | "engineer" | "manager" | "admin" };
 
@@ -78,7 +79,9 @@ export function createProject(actorIn: Actor | null, input: unknown) {
       if (d.engineerId !== actor.id) notify(d.engineerId, "project", "New project assigned", d.title, `/projects/${id}`);
     }
     audit(actor.id, "project.create", "project", id);
-    return { id };
+    // Clients without an account get an email invite; confirmed accounts with the same email are joined now.
+    const client_access = inviteProjectClient(actor, id);
+    return { id, clientAccess: client_access.status };
   });
 }
 
@@ -94,6 +97,7 @@ export function getProject(actorIn: Actor | null, id: string) {
     streamUrl: signUrl(v.asset_id, 60 * 60),
     approval: one("SELECT a.created_at, u.name FROM approvals a JOIN users u ON u.id=a.user_id WHERE version_id=?", v.id) ?? null,
     comments: all("SELECT c.id, c.body, c.timestamp_ms, c.kind, c.created_at, u.name author, u.id author_id FROM comments c JOIN users u ON u.id=c.author_id WHERE version_id=? ORDER BY COALESCE(timestamp_ms, 1e12), c.created_at", v.id),
+    guestFeedback: guestFeedbackFor(v.id),
   }));
   const messages = all("SELECT m.id, m.body, m.created_at, u.name author, u.id author_id FROM project_messages m JOIN users u ON u.id=m.author_id WHERE project_id=? ORDER BY m.created_at", id);
   const pkg = (JSON.parse(p.package_json) as string[]).map((aid) => one("SELECT id, filename, size, kind FROM assets WHERE id=?", aid)).filter(Boolean);
@@ -104,6 +108,7 @@ export function getProject(actorIn: Actor | null, id: string) {
     id: p.id, title: p.title, status: p.status, deliverables: p.deliverables, dueDate: p.due_date, hue: p.hue,
     revisionAllowance: p.revision_allowance, revisionsUsed: p.revisions_used, priceMinor: p.price_minor, paidMinor: p.paid_minor,
     finalVersionId: p.final_version_id, studio, client, members, versions, messages, package: pkg,
+    clientAccess: isTeam(role) ? clientAccess(id) : null,
     delivery: { settled, unlocked, pendingOrderId: pendingOrder?.id ?? null },
     viewer: { id: actor.id, role, canUpload: isTeam(role), canApprove: role === "artist", canFinalize: isTeam(role) },
   };

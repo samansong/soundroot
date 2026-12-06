@@ -789,3 +789,12 @@ body:has(.lightbox) .mobile-nav, body:has(.lightbox) .playerbar { visibility: hi
 /* 16px text in form fields stops iPhones zooming in when a field is tapped. */
 @media (max-width: 680px) { .input, .select, .textarea, textarea { font-size: 16px; } }
 .avatar-img { object-fit: cover; padding: 0; background: var(--ink-2); }
+
+/* ---------- Sharing mixes */
+.share-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(22, 43, 50, 0.4); }
+.comment.guest { border-left: 2px dashed var(--line-2); }
+@media (max-width: 680px) { .share-row { flex-wrap: wrap; } .share-row > div:first-child { flex-basis: 100%; } }
+.share-row > div:first-child { flex: 1 1 auto; min-width: 0; }
+.share-row > .row { flex: none; }
+.modal { overflow-x: hidden; }
+.modal .stack > * { min-width: 0; }
