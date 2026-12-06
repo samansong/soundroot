@@ -52,7 +52,7 @@ export function BeatCard({ beat, queue, index = 0 }: { beat: BeatLite; queue?: B
       </Artwork>
       <div className="meta">
         <div className="row between">
-          <span className="title truncate">{beat.title}</span>
+          <span className="title" title={beat.title}>{beat.title}</span>
           {current && <Eq paused={!playing} />}
         </div>
         <span className="muted small truncate">{beat.producer.name}</span>
