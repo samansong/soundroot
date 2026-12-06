@@ -40,7 +40,7 @@ sudo DOMAIN=app.yourdomain.com bash setup-server.sh
 
 The script:
 
-- installs Node 24, Caddy and a firewall (only SSH, 80, 443 open)
+- installs Node 24, Caddy, FFmpeg (for MP3 uploads and compressed previews) and a firewall (only SSH, 80, 443 open)
 - creates the `soundroot` user and clones the repo to `/opt/soundroot`
 - writes `/etc/soundroot/soundroot.env` with freshly generated secrets
 - builds the app, starts it as the `soundroot` systemd service, and enables daily backups
@@ -97,6 +97,14 @@ This deployment is ready for a demo or pilot. Payments still go through the buil
 2. Add phone (SMS/WhatsApp) verification. Email verification and transactional email are built in; see "Email (Resend)" below.
 3. Add MFA for admin accounts.
 4. When you outgrow one server, move to the production stack in `README.md` (PostgreSQL, Redis worker, object storage, FFmpeg worker).
+
+## Audio previews (FFmpeg)
+
+Every uploaded beat gets a 30-second, tagged, compressed preview; buyers only get the full file after paying. MP3 uploads need FFmpeg on the server (the setup script installs it; on AlmaLinux/RHEL: `dnf install epel-release && dnf config-manager --set-enabled crb && dnf install ffmpeg-free`). Without it, MP3 uploads are marked "processing failed" rather than exposing the full track. To rebuild previews (e.g. after installing FFmpeg):
+
+```bash
+sudo -u soundroot bash -c 'cd /opt/soundroot && set -a && . /etc/soundroot/soundroot.env && set +a && node scripts/reprocess-previews.ts'
+```
 
 ## Email (Resend)
 

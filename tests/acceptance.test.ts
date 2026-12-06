@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
+// Tests run without FFmpeg so results are the same on every machine (MP3 previews are checked on the server).
+process.env.FFMPEG_PATH = "ffmpeg-not-installed-for-tests";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "soundroot-test-"));
 process.env.DATABASE_PATH = path.join(tmp, "test.db");
 process.env.STORAGE_DIR = path.join(tmp, "storage");
@@ -503,4 +505,29 @@ test("Negotiable exclusive: offers instead of a price; accepted price is what th
   rejects(() => billing.createBeatOrder(buyerA, { licenseVersionId: excl2.id, acceptTerms: true, offerId: e1.id }), 409);
   await tick();
   assert.equal(one("SELECT status FROM exclusive_offers WHERE id=?", e1.id).status, "expired");
+});
+
+test("Previews: an MP3 master is never served as the preview; undecodable audio fails closed", async () => {
+  const b = catalog.createBeat(producer, { title: "MP3 Upload", genre: "Afrobeats", bpm: 99, key: "A minor" }).id;
+  catalog.setLicenses(producer, b, [{ tier: "basic", enabled: true, price: 100 }]);
+  // An "MP3" (ID3 header) with no FFmpeg available to decode it.
+  const mp3 = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0, 0, 0, 0, 0, 0, ...new Array(4000).fill(0xff)]);
+  catalog.attachBeatAudio(producer, b, "master", { name: "beat.mp3", type: "audio/mpeg", data: mp3 });
+  await drain();
+  const row = one("SELECT processing_status, preview_asset_id, master_asset_id FROM beats WHERE id=?", b);
+  assert.equal(row.processing_status, "failed");
+  assert.equal(row.preview_asset_id, null);
+  assert.throws(() => catalog.setBeatStatus(producer, b, "publish", true), /couldn't read this audio/);
+  // Safety net for older data: a preview that *is* the master is refused even on a published beat.
+  run("UPDATE beats SET status='published', preview_asset_id=master_asset_id, processing_status='ready' WHERE id=?", b);
+  rejects(() => catalog.previewUrl(b), 404);
+  // WAV masters still get a real, short, tagged preview (a separate, smaller file).
+  const w = catalog.createBeat(producer, { title: "WAV Upload", genre: "Afrobeats", bpm: 99, key: "A minor" }).id;
+  catalog.attachBeatAudio(producer, w, "master", { name: "beat.wav", type: "audio/wav", data: wav() });
+  await drain();
+  const wr = one("SELECT b.processing_status, b.preview_asset_id, b.master_asset_id, b.duration_ms, p.size psize, m.size msize FROM beats b JOIN assets p ON p.id=b.preview_asset_id JOIN assets m ON m.id=b.master_asset_id WHERE b.id=?", w);
+  assert.equal(wr.processing_status, "ready");
+  assert.notEqual(wr.preview_asset_id, wr.master_asset_id);
+  assert.ok(wr.psize < wr.msize);
+  assert.equal(wr.duration_ms, 3000);
 });

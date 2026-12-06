@@ -8,6 +8,7 @@ import { myOfferForBeat } from "./offers.ts";
 import { AUDIO_TYPES, MAX_AUDIO_BYTES, MAX_ZIP_BYTES, putObject, signUrl, sniff } from "../storage.ts";
 import { enqueue, registerJob } from "../queue.ts";
 import { decodeWav, durationMs, encodeWav, makePreview, peaks } from "../audio/wav.ts";
+import { decodeToWav, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
 import fs from "node:fs";
 import { keyPath } from "../storage.ts";
 
@@ -188,8 +189,10 @@ export function recordPlay(id: string) {
 }
 
 export function previewUrl(id: string) {
-  const b = one("SELECT preview_asset_id, status FROM beats WHERE id=?", id);
+  const b = one("SELECT preview_asset_id, master_asset_id, status FROM beats WHERE id=?", id);
   if (!b || !b.preview_asset_id || !["published", "exclusive_sold"].includes(b.status)) throw notFound("Preview unavailable");
+  // Safety net: never hand out the untagged master as a "preview".
+  if (b.preview_asset_id === b.master_asset_id) throw notFound("Preview is being regenerated — try again shortly");
   return signUrl(b.preview_asset_id, 60 * 30);
 }
 
@@ -366,29 +369,43 @@ export function attachBeatAudio(actorIn: Actor | null, beatId: string, kind: "ma
   return { assetId: obj.id, checksum: obj.checksum };
 }
 
-// Async worker: preview transcode + tag + waveform (BM-02)
-registerJob("process_beat_audio", ({ beatId, assetId }: { beatId: string; assetId: string }) => {
+// Async worker: preview transcode + tag + waveform (BM-02).
+// Every master — WAV or MP3 — becomes a short, tagged, low-resolution preview. The untagged master is never
+// used as the preview; if a master can't be decoded the beat is marked "failed" and has no public audio.
+registerJob("process_beat_audio", async ({ beatId, assetId }: { beatId: string; assetId: string }) => {
   run("UPDATE beats SET processing_status='processing' WHERE id=?", beatId);
   const asset = one("SELECT * FROM assets WHERE id=?", assetId);
   if (!asset) throw new Error("asset missing");
-  const bytes = fs.readFileSync(keyPath(asset.object_key));
-  const data = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let previewId: string;
-  let wf: string | null = null;
-  let dur: number | null = null;
-  if (asset.mime === "audio/wav") {
-    const pcm = decodeWav(data);
-    wf = JSON.stringify(peaks(pcm));
-    dur = durationMs(pcm);
-    const prev = makePreview(pcm);
-    previewId = putObject({ ownerId: asset.owner_user_id, kind: "preview", filename: "preview.wav", mime: "audio/wav", data: encodeWav(prev) }).id;
-  } else {
-    // MP3 decoding requires the FFmpeg worker in production; dev serves the original as an untagged preview.
-    previewId = assetId;
+  const path = keyPath(asset.object_key);
+  let pcm;
+  try {
+    if (asset.mime === "audio/wav") {
+      const bytes = fs.readFileSync(path);
+      pcm = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    } else {
+      if (!hasFfmpeg()) throw new Error("MP3 decoding needs FFmpeg on the server");
+      const wav = await decodeToWav(path);
+      pcm = decodeWav(new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength));
+    }
+  } catch (e: any) {
+    run("UPDATE beats SET processing_status='failed', preview_asset_id=NULL WHERE id=? AND master_asset_id=?", beatId, assetId);
+    console.error(`[audio] beat ${beatId}: could not decode master — ${e?.message ?? e}`);
+    return;
   }
+  const wf = JSON.stringify(peaks(pcm));
+  const dur = durationMs(pcm);
+  const previewWav = encodeWav(makePreview(pcm));
+  // Compress the tagged preview to MP3 when FFmpeg is available; otherwise keep the (small, mono) WAV.
+  let preview: { data: Uint8Array; mime: string; name: string } = { data: previewWav, mime: "audio/wav", name: "preview.wav" };
+  if (hasFfmpeg()) {
+    try { preview = { data: new Uint8Array(await wavToMp3(previewWav)), mime: "audio/mpeg", name: "preview.mp3" }; }
+    catch (e: any) { console.error(`[audio] beat ${beatId}: MP3 preview encode failed, keeping WAV — ${e?.message ?? e}`); }
+  }
+  const previewId = putObject({ ownerId: asset.owner_user_id, kind: "preview", filename: preview.name, mime: preview.mime, data: preview.data }).id;
+  // Only apply if this master is still the current one (a newer upload may have replaced it meanwhile).
   run(
-    "UPDATE beats SET preview_asset_id=?, waveform_json=COALESCE(?, waveform_json), duration_ms=COALESCE(?, duration_ms), processing_status='ready' WHERE id=?",
-    previewId, wf, dur, beatId,
+    "UPDATE beats SET preview_asset_id=?, waveform_json=?, duration_ms=?, processing_status='ready' WHERE id=? AND master_asset_id=?",
+    previewId, wf, dur, beatId, assetId,
   );
 });
 
@@ -401,6 +418,7 @@ export function setBeatStatus(actorIn: Actor | null, id: string, action: "publis
     const fresh = one("SELECT * FROM beats WHERE id=?", id)!;
     if (!fresh.ownership_declared_at) throw badRequest("Confirm you own or control all rights in this beat before publishing");
     if (!fresh.master_asset_id) throw badRequest("Upload the beat audio before publishing");
+    if (fresh.processing_status === "failed") throw badRequest("We couldn't read this audio file — upload it again as a WAV or MP3");
     if (fresh.processing_status !== "ready") throw conflict("Audio is still processing — try again in a moment");
     const n = one<{ n: number }>("SELECT COUNT(*) n FROM license_versions WHERE beat_id=? AND is_current=1", id)!.n;
     if (!n) throw badRequest("Add at least one license tier");

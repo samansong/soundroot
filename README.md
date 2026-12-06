@@ -88,7 +88,7 @@ The dev setup uses zero-dependency building blocks that map one-to-one onto the 
 | `node:sqlite` file | PostgreSQL. The SQL is portable; add an exclusion constraint on `bookings (room_id, tstzrange)` |
 | DB-backed job queue, in-process worker | Redis + BullMQ (or SQS), with the worker as a separate container |
 | Local `data/storage` + HMAC URLs | S3/R2/GCS private bucket with native presigned URLs |
-| WAV-only preview transcode in TypeScript | FFmpeg worker (MP3/FLAC decode, MP3 previews, loudness) |
+| FFmpeg (when installed) decodes MP3 masters and compresses previews; the tag/fade/trim step is TypeScript | Dedicated FFmpeg worker (loudness normalisation, more formats) |
 | Magic-byte scan gate | ClamAV / provider scanning with a quarantine bucket |
 | `[email]` console log | Transactional email provider (plus SMS/WhatsApp after the pilot) |
 | Sandbox PSP | Licensed provider with Ghana marketplace settlement and seller KYC |

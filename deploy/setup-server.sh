@@ -21,7 +21,7 @@ echo "==> Provisioning SoundzRoot for https://${DOMAIN}"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl gnupg git ufw debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y ca-certificates curl gnupg git ufw ffmpeg debian-keyring debian-archive-keyring apt-transport-https
 
 # --- Node.js 24 (NodeSource)
 if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]]; then
