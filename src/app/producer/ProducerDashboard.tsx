@@ -374,7 +374,7 @@ function OfferCard({ o, done }: { o: Offer; done: () => void }) {
         <span className={`badge ${tone}`}>{label}</span>
       </div>
       <div className="row wrap" style={{ gap: 18 }}>
-        <div><div className="xs muted">Offer</div><b className="gold" style={{ fontSize: "1.2rem" }}>{o.amountMinor ? money(o.amountMinor) : "No amount — wants your price"}</b></div>
+        <div><div className="xs muted">Offer</div>{o.amountMinor ? <b className="gold" style={{ fontSize: "1.2rem" }}>{money(o.amountMinor)}</b> : <span className="text-2 small" style={{ display: "block", marginTop: 3 }}>No amount — asking your price</span>}</div>
         {o.acceptedMinor && <div><div className="xs muted">Agreed price</div><b className="teal" style={{ fontSize: "1.2rem" }}>{money(o.acceptedMinor)}</b></div>}
         {o.status === "accepted" && o.expiresAt && <div><div className="xs muted">Pay by</div><b>{new Date(o.expiresAt).toLocaleString()}</b></div>}
       </div>

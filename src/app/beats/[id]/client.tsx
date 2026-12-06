@@ -48,6 +48,11 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
   const [reason, setReason] = useState("");
   const { busy, run } = useAsync();
   const chosen = beat.licenses.find((l) => l.id === sel);
+  // On phones the selection panel sits below the cards: bring it into view after a tap.
+  const revealPanel = () => {
+    if (!window.matchMedia("(max-width: 900px)").matches) return;
+    requestAnimationFrame(() => document.querySelector(".license-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const available = beat.status === "published" && !beat.isOwner;
 
   const checkout = () => run(async () => {
@@ -64,7 +69,7 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
         {beat.licenses.map((l) => {
           const blocked = l.tier === "exclusive" && beat.exclusiveOnHold;
           return (
-            <button key={l.id} className={`license ${sel === l.id ? "on" : ""} ${blocked ? "disabled" : ""}`} onClick={() => !blocked && setSel(l.id)} aria-pressed={sel === l.id} disabled={blocked}>
+            <button key={l.id} className={`license ${sel === l.id ? "on" : ""} ${blocked ? "disabled" : ""}`} onClick={() => { if (blocked) return; setSel(l.id); revealPanel(); }} aria-pressed={sel === l.id} disabled={blocked}>
               <div className="row between"><b>{l.name}</b>{l.tier === "exclusive" && <span className="badge plum plain">1 available</span>}</div>
               {l.priceMode === "offer"
                 ? <div className="lprice offer">Open to offers</div>
@@ -106,7 +111,7 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
           {chosen.priceMode === "offer" ? (
             <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} />
           ) : (
-          <div className="card stack" style={{ alignContent: "start", position: "sticky", top: 90 }}>
+          <div className="card stack license-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
             <div className="eyebrow">Your selection</div>
             <div className="row between"><b style={{ fontSize: "1.1rem" }}>{chosen.name}</b><span className="xs muted">v{chosen.version}</span></div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{chosen.priceMinor ? money(chosen.priceMinor) : "Free"}</div>
@@ -166,7 +171,7 @@ function OfferPanel({ beat, license, signedIn, available }: { beat: Beat; licens
   });
 
   return (
-    <div className="card stack offer-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
+    <div className="card stack offer-panel license-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
       <div className="eyebrow">Exclusive · open to offers</div>
       <div className="row between"><b style={{ fontSize: "1.1rem" }}>{license.name}</b><span className="xs muted">v{license.version}</span></div>
       {canBuy ? (
