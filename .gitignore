@@ -5,3 +5,7 @@ data
 next-env.d.ts
 *.tsbuildinfo
 .claude/settings.local.json
+
+# Marketing video project (has its own dependencies; renders are large)
+marketing/videos/node_modules
+marketing/videos/out
