@@ -51,24 +51,35 @@ export const Glass: React.FC<{ style?: React.CSSProperties; children?: React.Rea
   }}>{children}</div>
 );
 
-/** SoundzRoot logo mark: an equalizer of five bars. */
+/** Official SoundzRoot mark (same geometry as the app's Logo): gold→teal ring around six equaliser bars. */
+export const MARK_BARS = [4, 8, 11, 7, 9, 3];
+/** Deeper gold/teal for the mark on light backgrounds (the bright pair washes out on white). */
+export const ON_LIGHT = { gold: "#d08a12", gold2: "#e0a52e", teal: "#12927a" };
+export const Mark: React.FC<{ size?: number; animate?: boolean; mono?: string; t?: number; light?: boolean }> = ({ size = 90, animate = false, mono, t = 0, light = false }) => {
+  const k = light ? ON_LIGHT : C;
+  const id = React.useId().replace(/:/g, "");
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" style={{ display: "block", flex: "none" }}>
+      <defs><linearGradient id={`g${id}`} x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor={k.gold2} /><stop offset="1" stopColor={k.teal} /></linearGradient></defs>
+      <circle cx="16" cy="16" r="15" fill="none" stroke={mono ?? `url(#g${id})`} strokeWidth="2" />
+      {MARK_BARS.map((h0, i) => {
+        const h = animate ? h0 * (0.8 + 0.2 * Math.sin(t * 6 + i * 1.3)) : h0;
+        return <rect key={i} x={5 + i * 4} y={16 - h} width="2" height={h * 2} rx="1" fill={mono ?? (i % 2 ? k.teal : k.gold)} />;
+      })}
+    </svg>
+  );
+};
+
+/** Animated mark for videos. */
 export const LogoMark: React.FC<{ size?: number; animate?: boolean }> = ({ size = 90, animate = true }) => {
   const t = useT();
-  const bars = [0.45, 0.8, 1, 0.65, 0.35];
-  const colors = [C.gold, C.clay, C.plum, C.teal, C.teal2];
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: size * 0.09, height: size }}>
-      {bars.map((h, i) => (
-        <div key={i} style={{ width: size * 0.12, borderRadius: size, background: colors[i], height: size * h * (animate ? 0.75 + 0.25 * Math.sin(t * 6 + i * 1.3) : 1) }} />
-      ))}
-    </div>
-  );
+  return <Mark size={size} animate={animate} t={t} />;
 };
 
 export const Wordmark: React.FC<{ size?: number }> = ({ size = 64 }) => (
   <div style={{ display: "flex", alignItems: "center", gap: size * 0.35 }}>
-    <LogoMark size={size * 1.15} />
-    <div style={{ fontFamily: display, fontWeight: 800, fontSize: size, letterSpacing: size * 0.16, color: C.gold }}>SOUNDZROOT</div>
+    <LogoMark size={size * 1.25} />
+    <div style={{ fontFamily: display, fontWeight: 800, fontSize: size, letterSpacing: size * 0.14, color: C.gold }}>SOUNDZROOT</div>
   </div>
 );
 

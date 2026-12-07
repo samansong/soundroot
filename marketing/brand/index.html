@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundzRoot brand guide</title>
+<link rel="icon" href="logo/soundzroot-logo-mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #070d10; --ink-1: #0b1519; --ink-2: #102026; --ink-3: #162b32;
+    --text: #eef4f2; --text-2: #b4c6c2; --muted: #7f9894; --line: rgba(190, 230, 220, 0.14);
+    --gold: #f2b84b; --gold-2: #ffd27a; --teal: #3fd1b3; --teal-2: #7fe6d0; --plum: #9b7bf0; --rose: #f0688b; --clay: #e7774f; --ok: #4fd39a;
+    --paper: #f4f1ea;
+    --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Manrope", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ink); color: var(--text); font: 500 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background: radial-gradient(50% 40% at 15% 0%, rgba(242,184,75,0.10), transparent 70%), radial-gradient(45% 40% at 95% 30%, rgba(155,123,240,0.10), transparent 70%), radial-gradient(60% 50% at 50% 110%, rgba(63,209,179,0.08), transparent 70%); }
+  a { color: var(--teal-2); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+  nav { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); background: rgba(7,13,16,0.78); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; align-items: center; gap: 22px; height: 60px; overflow-x: auto; scrollbar-width: none; }
+  nav img { height: 26px; flex: none; }
+  nav a { color: var(--text-2); text-decoration: none; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  nav a:hover { color: var(--gold-2); }
+  header { padding: 110px 0 80px; }
+  header img { width: min(560px, 90%); display: block; }
+  header h1 { font: 800 clamp(44px, 7vw, 84px)/1 var(--display); letter-spacing: -0.03em; margin: 46px 0 18px; }
+  header h1 em { font-style: normal; color: var(--gold); }
+  .lede { font-size: 20px; color: var(--text-2); max-width: 720px; }
+  .meta { margin-top: 26px; color: var(--muted); font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  section { padding: 70px 0; border-top: 1px solid var(--line); }
+  .eyebrow { font: 800 13px/1 var(--body); letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); }
+  h2 { font: 800 clamp(34px, 4.6vw, 52px)/1.05 var(--display); letter-spacing: -0.025em; margin: 14px 0 18px; }
+  h3 { font: 800 22px/1.2 var(--display); margin: 34px 0 10px; }
+  p { margin: 0 0 14px; max-width: 760px; color: var(--text-2); }
+  strong { color: var(--text); }
+  .grid { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .g4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .card { background: linear-gradient(135deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02)); border: 1px solid rgba(255,255,255,0.1); border-radius: 22px; padding: 24px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
+  .card h4 { font: 800 18px/1.25 var(--display); margin: 0 0 6px; color: var(--text); }
+  .card p { font-size: 15px; margin: 0; }
+  .tile { border-radius: 22px; display: grid; place-items: center; padding: 34px; min-height: 240px; border: 1px solid rgba(255,255,255,0.08); }
+  .tile img { max-width: 100%; max-height: 180px; }
+  .tile.dark { background: var(--ink-1); }
+  .tile.light { background: #ffffff; }
+  .tile.paper { background: var(--paper); }
+  .tile.plum { background: #3a2a6e; }
+  .cap { margin-top: 10px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .cap b { color: var(--text-2); }
+  .dl { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .dl a { font-size: 13px; font-weight: 800; text-decoration: none; padding: 5px 12px; border-radius: 999px; background: rgba(63,209,179,0.12); color: var(--teal-2); }
+  .dl a:hover { background: rgba(63,209,179,0.22); }
+  .swatch { border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); background: var(--ink-1); }
+  .swatch .chip { height: 120px; }
+  .swatch .info { padding: 14px 16px 16px; }
+  .swatch .name { font: 800 17px/1.2 var(--display); }
+  .swatch .codes { font: 600 13px/1.5 ui-monospace, Consolas, monospace; color: var(--text-2); margin-top: 4px; }
+  .swatch .role { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .bar { display: flex; height: 40px; border-radius: 12px; overflow: hidden; margin: 18px 0 6px; }
+  .type-display { font: 800 clamp(48px, 7vw, 88px)/1 var(--display); letter-spacing: -0.03em; }
+  .type-body { font: 500 20px/1.55 var(--body); color: var(--text-2); }
+  .scale div { display: flex; align-items: baseline; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .scale span:first-child { width: 150px; flex: none; font: 700 13px/1 var(--body); color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+  .wordspec { display: flex; align-items: center; gap: 18px; font: 800 44px/1 var(--display); letter-spacing: 0.14em; color: var(--gold); }
+  .wordspec img { height: 58px; }
+  .do, .dont { border-radius: 18px; padding: 18px 20px; font-size: 15px; }
+  .do { background: rgba(79,211,154,0.08); border: 1px solid rgba(79,211,154,0.3); }
+  .dont { background: rgba(240,104,139,0.07); border: 1px solid rgba(240,104,139,0.3); }
+  .do b { color: var(--ok); } .dont b { color: var(--rose); }
+  .do ul, .dont ul { margin: 8px 0 0; padding-left: 18px; color: var(--text-2); }
+  .misuse { position: relative; }
+  .misuse::after { content: "✕"; position: absolute; top: 12px; right: 14px; width: 30px; height: 30px; border-radius: 30px; background: var(--rose); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 15px; }
+  .clear { position: relative; display: inline-block; padding: 40px; border: 2px dashed rgba(242,184,75,0.5); border-radius: 12px; }
+  .clear img { height: 120px; display: block; }
+  .clear i { position: absolute; font-style: normal; font: 800 12px/1 var(--body); color: var(--gold); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font: 800 12px/1 var(--body); letter-spacing: 0.14em; text-transform: uppercase; }
+  td { color: var(--text-2); }
+  td:first-child { color: var(--text); font-weight: 700; }
+  code { font: 600 14px ui-monospace, Consolas, monospace; background: rgba(255,255,255,0.07); padding: 2px 6px; border-radius: 6px; color: var(--gold-2); }
+  .glassdemo { position: relative; height: 260px; border-radius: 22px; overflow: hidden; background: radial-gradient(40% 50% at 25% 30%, rgba(242,184,75,0.4), transparent 70%), radial-gradient(45% 50% at 80% 70%, rgba(155,123,240,0.35), transparent 70%), var(--ink); }
+  .glassdemo .panel { position: absolute; inset: 40px 40px auto; padding: 26px; border-radius: 26px; background: linear-gradient(135deg, rgba(255,255,255,0.13), rgba(255,255,255,0.04)); border: 1px solid rgba(255,255,255,0.18); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 30px 60px -20px rgba(0,0,0,0.8); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  .glassdemo .wave { display: flex; gap: 4px; align-items: center; height: 70px; margin-top: 14px; }
+  .glassdemo .wave i { flex: 1; border-radius: 4px; background: var(--gold); }
+  .pill { display: inline-block; padding: 7px 16px; border-radius: 999px; font: 800 14px/1 var(--body); }
+  .photo { border-radius: 20px; overflow: hidden; aspect-ratio: 4 / 5; background: var(--ink-2); }
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  footer { padding: 60px 0 90px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  @media (max-width: 640px) { body { font-size: 16px; } section { padding: 54px 0; } header { padding: 70px 0 50px; } .wordspec { font-size: 28px; } .wordspec img { height: 38px; } .scale span:first-child { width: 96px; } }
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <img src="logo/soundzroot-logo-mark.svg" alt="">
+  <a href="#brand">Brand</a><a href="#logo">Logo</a><a href="#colour">Colour</a><a href="#type">Type</a><a href="#style">Visual style</a><a href="#voice">Voice</a><a href="#social">Social &amp; video</a><a href="#assets">Assets</a>
+</div></nav>
+
+<div class="wrap">
+<header>
+  <img src="logo/soundzroot-logo-horizontal-on-dark.png" alt="SoundzRoot">
+  <h1>Brand guide. <em>Where African music gets made.</em></h1>
+  <p class="lede">How SoundzRoot looks, sounds and shows up: the logo, colours, type, visual style and voice. Use it for anything with our name on it: social posts, videos, decks, merch, partner materials.</p>
+  <div class="meta">Version 1 · December 2026 · soundzroot.com</div>
+</header>
+
+<!-- BRAND -->
+<section id="brand">
+  <div class="eyebrow">01 · The brand</div>
+  <h2>One home for beats, studios and finished songs.</h2>
+  <p>SoundzRoot is a Ghanaian music platform. Artists license beats and book studio time. Producers sell beats and get paid on Mobile Money. Studios fill their calendars and deliver mixes clients approve, all in one place.</p>
+  <div class="grid g3" style="margin-top:26px">
+    <div class="card"><h4>Artists</h4><p>Find quality beats with clear licences, book studios without wahala, get mixes back fast.</p></div>
+    <div class="card"><h4>Beatmakers</h4><p>Get paid on MoMo, keep beats protected, look professional, sell exclusives on their terms.</p></div>
+    <div class="card"><h4>Studios &amp; engineers</h4><p>A full calendar, deposits upfront, no double bookings, happy clients, less WhatsApp back-and-forth.</p></div>
+  </div>
+  <h3>Personality</h3>
+  <div class="grid g4">
+    <div class="card"><h4 style="color:var(--gold)">Proudly local</h4><p>Made in Ghana for African music. MoMo, cedis, Accra streets, our sound.</p></div>
+    <div class="card"><h4 style="color:var(--teal)">Clear</h4><p>No fine print. Terms, prices and steps are shown up front.</p></div>
+    <div class="card"><h4 style="color:var(--plum)">Confident</h4><p>Premium and professional, never stiff. We take the craft seriously.</p></div>
+    <div class="card"><h4 style="color:var(--clay)">Warm</h4><p>A friend in the industry. Encouraging, generous, on the creator's side.</p></div>
+  </div>
+  <h3>Taglines</h3>
+  <table>
+    <tr><th>Line</th><th>Use</th></tr>
+    <tr><td>Where African music gets made.</td><td>Primary tagline: homepage, bios, end cards, banners.</td></tr>
+    <tr><td>Beats. Studios. Finished songs.</td><td>Descriptor under the logo, or as a three-beat headline.</td></tr>
+    <tr><td>Sell your beats. Get paid on MoMo.</td><td>Beatmaker campaigns.</td></tr>
+    <tr><td>Your studio, fully booked.</td><td>Studio campaigns.</td></tr>
+    <tr><td>From beat to master.</td><td>Artist campaigns.</td></tr>
+  </table>
+</section>
+
+<!-- LOGO -->
+<section id="logo">
+  <div class="eyebrow">02 · Logo</div>
+  <h2>The mark: a sound in a circle.</h2>
+  <p>Six equaliser bars inside a gold-to-teal ring. The bars are a live sound; the ring is the root, the place it is made. Gold and teal alternate across the bars. The mark is the same one used in the app, so the website, app icon and marketing always match.</p>
+  <div class="grid g3" style="margin-top:26px">
+    <div><div class="tile dark"><img src="logo/soundzroot-logo-mark.svg" alt="Mark, full colour"></div><div class="cap"><b>Mark · full colour</b> · dark backgrounds</div><div class="dl"><a href="logo/soundzroot-logo-mark.svg" download>SVG</a><a href="logo/soundzroot-logo-mark.png" download>PNG 2048</a></div></div>
+    <div><div class="tile light"><img src="logo/soundzroot-logo-mark-on-light.svg" alt="Mark on light"></div><div class="cap"><b>Mark · on light</b> · deeper gold &amp; teal</div><div class="dl"><a href="logo/soundzroot-logo-mark-on-light.svg" download>SVG</a><a href="logo/soundzroot-logo-mark-on-light.png" download>PNG 2048</a></div></div>
+    <div><div class="tile dark" style="background:#000"><img src="logo/soundzroot-app-icon.svg" alt="App icon" style="border-radius:22%"></div><div class="cap"><b>App icon / avatar</b> · square, platforms round it</div><div class="dl"><a href="logo/soundzroot-app-icon.svg" download>SVG</a><a href="logo/soundzroot-app-icon.png" download>PNG 1024</a></div></div>
+  </div>
+  <h3>Lockups</h3>
+  <p>The wordmark is <strong>SOUNDZROOT</strong> in capitals, Bricolage Grotesque ExtraBold, tracked +14%. Use the horizontal lockup by default; use the stacked lockup in square or tall spaces.</p>
+  <div class="grid g2">
+    <div><div class="tile dark"><img src="logo/soundzroot-logo-horizontal-on-dark.png" alt="Horizontal lockup on dark"></div><div class="cap"><b>Horizontal · on dark</b> (primary)</div><div class="dl"><a href="logo/soundzroot-logo-horizontal-on-dark.png" download>PNG 3600</a></div></div>
+    <div><div class="tile light"><img src="logo/soundzroot-logo-horizontal-on-light.png" alt="Horizontal lockup on light"></div><div class="cap"><b>Horizontal · on light</b></div><div class="dl"><a href="logo/soundzroot-logo-horizontal-on-light.png" download>PNG 3600</a></div></div>
+    <div><div class="tile plum"><img src="logo/soundzroot-logo-horizontal-white.png" alt="Horizontal lockup, white text"></div><div class="cap"><b>Horizontal · white text</b> · on photos and colour</div><div class="dl"><a href="logo/soundzroot-logo-horizontal-white.png" download>PNG 3600</a></div></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:18px">
+      <div><div class="tile dark"><img src="logo/soundzroot-logo-stacked-on-dark.png" alt="Stacked on dark"></div><div class="cap"><b>Stacked · dark</b></div><div class="dl"><a href="logo/soundzroot-logo-stacked-on-dark.png" download>PNG</a></div></div>
+      <div><div class="tile light"><img src="logo/soundzroot-logo-stacked-on-light.png" alt="Stacked on light"></div><div class="cap"><b>Stacked · light</b></div><div class="dl"><a href="logo/soundzroot-logo-stacked-on-light.png" download>PNG</a></div></div>
+    </div>
+  </div>
+  <h3>One-colour versions</h3>
+  <p>For embroidery, stamps, engraving, single-colour print, or where colour would clash.</p>
+  <div class="grid g4">
+    <div><div class="tile dark" style="min-height:180px"><img src="logo/soundzroot-logo-mark-white.svg" alt="White mark" style="max-height:120px"></div><div class="cap"><b>White</b></div><div class="dl"><a href="logo/soundzroot-logo-mark-white.svg" download>SVG</a><a href="logo/soundzroot-logo-mark-white.png" download>PNG</a></div></div>
+    <div><div class="tile paper" style="min-height:180px"><img src="logo/soundzroot-logo-mark-ink.svg" alt="Ink mark" style="max-height:120px"></div><div class="cap"><b>Ink</b></div><div class="dl"><a href="logo/soundzroot-logo-mark-ink.svg" download>SVG</a><a href="logo/soundzroot-logo-mark-ink.png" download>PNG</a></div></div>
+  </div>
+  <h3>Clear space &amp; minimum size</h3>
+  <div class="grid g2" style="align-items:center">
+    <div style="text-align:center"><div class="clear"><i style="top:12px;left:50%;translate:-50% 0">¼ mark</i><img src="logo/soundzroot-logo-mark.svg" alt=""></div></div>
+    <div>
+      <p><strong>Clear space:</strong> keep at least a quarter of the mark's width empty on every side. No text, edges or other logos inside it.</p>
+      <p><strong>Minimum size:</strong> mark 24 px on screen / 8 mm in print. Horizontal lockup 120 px / 30 mm wide. Below that, use the mark alone.</p>
+      <p><strong>Favicon:</strong> the mark SVG works down to 16 px.</p>
+    </div>
+  </div>
+  <h3>Don't</h3>
+  <div class="grid g4">
+    <div><div class="tile dark misuse" style="min-height:170px"><img src="logo/soundzroot-logo-mark.svg" alt="" style="max-height:110px;transform:scaleX(1.5)"></div><div class="cap">Stretch or squash it</div></div>
+    <div><div class="tile dark misuse" style="min-height:170px"><img src="logo/soundzroot-logo-mark.svg" alt="" style="max-height:110px;filter:hue-rotate(140deg)"></div><div class="cap">Recolour it</div></div>
+    <div><div class="tile light misuse" style="min-height:170px"><img src="logo/soundzroot-logo-mark.svg" alt="" style="max-height:110px"></div><div class="cap">Use the bright mark on white (use "on light")</div></div>
+    <div><div class="tile dark misuse" style="min-height:170px"><img src="logo/soundzroot-logo-mark.svg" alt="" style="max-height:110px;rotate:20deg;filter:drop-shadow(0 0 14px #f0688b)"></div><div class="cap">Rotate it or add glows, shadows or outlines</div></div>
+  </div>
+  <p style="margin-top:18px">Also: don't retype the wordmark in another font, write it as "Soundz Root" or "SoundRoot", or place it on busy photos without a dark overlay.</p>
+</section>
+
+<!-- COLOUR -->
+<section id="colour">
+  <div class="eyebrow">03 · Colour</div>
+  <h2>Night studio, kente gold.</h2>
+  <p>A dark, deep base, like a studio after hours, lit by gold and teal. Ink carries most of every layout; gold is our signature accent; teal and plum support it.</p>
+  <h3>Core</h3>
+  <div class="grid g4">
+    <div class="swatch"><div class="chip" style="background:#070d10;border-bottom:1px solid var(--line)"></div><div class="info"><div class="name">Studio Ink</div><div class="codes">#070D10 · rgb 7 13 16</div><div class="role">Main background</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#f2b84b"></div><div class="info"><div class="name">Kente Gold</div><div class="codes">#F2B84B · rgb 242 184 75</div><div class="role">Signature accent, wordmark, primary buttons, prices</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#3fd1b3"></div><div class="info"><div class="name">Lagoon Teal</div><div class="codes">#3FD1B3 · rgb 63 209 179</div><div class="role">Actions, confirmed states, studio content</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#eef4f2"></div><div class="info"><div class="name">Mist</div><div class="codes">#EEF4F2 · rgb 238 244 242</div><div class="role">Text on dark</div></div></div>
+  </div>
+  <h3>Supporting</h3>
+  <div class="grid g4">
+    <div class="swatch"><div class="chip" style="background:#9b7bf0"></div><div class="info"><div class="name">Plum</div><div class="codes">#9B7BF0</div><div class="role">Exclusives, offers, mixes</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#e7774f"></div><div class="info"><div class="name">Clay</div><div class="codes">#E7774F</div><div class="role">Warm highlights, sparingly</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#ffd27a"></div><div class="info"><div class="name">Gold Light</div><div class="codes">#FFD27A</div><div class="role">Gradients, highlights</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#7fe6d0"></div><div class="info"><div class="name">Teal Light</div><div class="codes">#7FE6D0</div><div class="role">Links, secondary labels</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#162b32"></div><div class="info"><div class="name">Ink 3</div><div class="codes">#162B32 · also #0B1519, #102026</div><div class="role">Raised surfaces, cards</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#b4c6c2"></div><div class="info"><div class="name">Mist 2</div><div class="codes">#B4C6C2 · muted #7F9894</div><div class="role">Secondary and muted text</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#4fd39a"></div><div class="info"><div class="name">Success</div><div class="codes">#4FD39A</div><div class="role">Paid, approved, done</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#f0688b"></div><div class="info"><div class="name">Rose</div><div class="codes">#F0688B</div><div class="role">Errors, warnings, "before" states</div></div></div>
+  </div>
+  <h3>Balance</h3>
+  <div class="bar"><div style="flex:65;background:#070d10;border:1px solid var(--line)"></div><div style="flex:15;background:#eef4f2"></div><div style="flex:10;background:#f2b84b"></div><div style="flex:6;background:#3fd1b3"></div><div style="flex:4;background:#9b7bf0"></div></div>
+  <p class="cap">Roughly 65% ink · 15% text · 10% gold · 6% teal · 4% plum and the rest.</p>
+  <h3>Signature gradients</h3>
+  <div class="grid g3">
+    <div><div style="height:90px;border-radius:18px;background:linear-gradient(135deg,#ffd27a,#3fd1b3)"></div><div class="cap"><b>Ring</b> · Gold Light → Teal (the logo ring)</div></div>
+    <div><div style="height:90px;border-radius:18px;background:linear-gradient(135deg,#ffd27a,#f2b84b 55%,#e79a36)"></div><div class="cap"><b>Gold button</b> · CTAs like "soundzroot.com"</div></div>
+    <div><div style="height:90px;border-radius:18px;background:linear-gradient(135deg,#7fe6d0,#3fd1b3)"></div><div class="cap"><b>Teal button</b> · confirm, accept, book</div></div>
+  </div>
+  <h3>On light backgrounds</h3>
+  <p>The product is dark-first. When you must go light (print, documents, partner decks), use ink for text, the "on light" logo, and the deeper accents: gold <code>#D08A12</code>, teal <code>#12927A</code>. Never set gold or teal text on white; it fails contrast.</p>
+</section>
+
+<!-- TYPE -->
+<section id="type">
+  <div class="eyebrow">04 · Typography</div>
+  <h2>Two typefaces, both free.</h2>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card"><div class="eyebrow" style="color:var(--teal)">Display</div><div class="type-display" style="margin:14px 0">Bricolage Grotesque</div><p>Headlines, numbers, prices, the wordmark. ExtraBold (800) for headlines with tight tracking (−2 to −3%); Bold (700) for subheads. <a href="https://fonts.google.com/specimen/Bricolage+Grotesque">Google Fonts</a></p></div>
+    <div class="card"><div class="eyebrow" style="color:var(--teal)">Body</div><div style="font:800 40px/1.1 var(--body);margin:14px 0">Manrope</div><p class="type-body" style="font-size:17px">Body copy, labels, buttons and UI. Medium (500) for paragraphs, ExtraBold (800) for labels and small caps eyebrows tracked +20%. <a href="https://fonts.google.com/specimen/Manrope">Google Fonts</a></p></div>
+  </div>
+  <h3>Scale (web and slides)</h3>
+  <div class="scale">
+    <div><span>Hero</span><span style="font:800 64px/1 var(--display);letter-spacing:-0.03em">Get it made.</span></div>
+    <div><span>Headline</span><span style="font:800 40px/1.05 var(--display);letter-spacing:-0.02em">Book in seconds.</span></div>
+    <div><span>Subhead</span><span style="font:700 24px/1.2 var(--display)">Studios near you</span></div>
+    <div><span>Body</span><span style="font:500 17px/1.6 var(--body);color:var(--text-2)">Preview it, pick a licence, pay with MoMo.</span></div>
+    <div><span>Eyebrow</span><span style="font:800 13px/1 var(--body);letter-spacing:0.22em;text-transform:uppercase;color:var(--gold)">Step 1 · The beat</span></div>
+  </div>
+  <h3>Wordmark spec</h3>
+  <div class="wordspec"><img src="logo/soundzroot-logo-mark.svg" alt="">SOUNDZROOT</div>
+  <p style="margin-top:14px">Bricolage Grotesque 800 · all caps · letter-spacing 0.14em · Kente Gold on dark, Ink on light. The mark sits to the left at 1.25× the cap size, with a gap of about a third of the cap size. Use the supplied files rather than setting it by hand.</p>
+</section>
+
+<!-- STYLE -->
+<section id="style">
+  <div class="eyebrow">05 · Visual style</div>
+  <h2>Glass, glow and waveforms.</h2>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="glassdemo"><div class="panel"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font:800 22px var(--display)">Golden Hour</b><span class="pill" style="background:rgba(79,211,154,0.16);color:var(--ok)">✓ Paid with MoMo</span></div><div class="wave">
+      <i style="height:30%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:55%"></i><i style="height:80%"></i><i style="height:35%"></i><i style="height:65%"></i><i style="height:95%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:85%"></i><i style="height:30%;background:rgba(238,244,242,0.3)"></i><i style="height:55%;background:rgba(238,244,242,0.3)"></i><i style="height:70%;background:rgba(238,244,242,0.3)"></i><i style="height:40%;background:rgba(238,244,242,0.3)"></i></div></div></div>
+    <div>
+      <p><strong>Frosted glass panels</strong> float over soft gold, teal and plum glows on ink: thin light borders, a highlight on the top edge, a deep soft shadow.</p>
+      <p><strong>Waveforms and equaliser bars</strong> are our pattern language. Played parts in gold or teal, unplayed in faint mist.</p>
+      <p><strong>Kente grid:</strong> a faint gold-and-teal line grid (about 5% opacity) can sit behind large areas, never louder than that.</p>
+      <p><strong>Rounded everything:</strong> cards 20–40 px radius, buttons and tags fully round.</p>
+      <p><strong>Real product UI</strong> in marketing: show the actual flows (stylised), never fake features.</p>
+    </div>
+  </div>
+  <h3>Photography</h3>
+  <p>Young Ghanaian and African creatives in real moments: listening on headphones, recording, producing, celebrating. Warm golden-hour or moody studio light, natural expressions, a modern city feel. Leave room for text; darken the bottom third when type sits on top.</p>
+  <div class="grid g4" style="margin-top:14px">
+    <div class="photo"><img src="photos/listener.jpg" alt="Listener with headphones"></div>
+    <div class="photo"><img src="photos/producer.jpg" alt="Producer in studio"></div>
+    <div class="photo"><img src="photos/vocalist.jpg" alt="Vocalist recording"></div>
+    <div class="photo"><img src="photos/rooftop.jpg" alt="Friends on a rooftop at sunset"></div>
+  </div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="do"><b>Do</b><ul><li>Real-looking people, real places, real gear</li><li>Warm light, deep shadows, rich skin tones</li><li>Headphones, mics, consoles, phones with the app</li></ul></div>
+    <div class="dont"><b>Don't</b><ul><li>Generic Western stock photos or forced poses</li><li>Cold blue corporate lighting</li><li>Real artists' faces or logos without written permission</li></ul></div>
+  </div>
+</section>
+
+<!-- VOICE -->
+<section id="voice">
+  <div class="eyebrow">06 · Voice &amp; tone</div>
+  <h2>A friend who knows the industry.</h2>
+  <div class="grid g3" style="margin-top:20px">
+    <div class="card"><h4>Short and direct</h4><p>Lead with the benefit. One idea per sentence. "Book in seconds." not "Our platform enables efficient booking."</p></div>
+    <div class="card"><h4>Show, don't hype</h4><p>Concrete details beat adjectives: "Deposit paid · Sat 16:00 booked" beats "revolutionary booking experience".</p></div>
+    <div class="card"><h4>Local, lightly</h4><p>A touch of Ghanaian flavour ("no wahala", "chale") where it fits. Never forced, never in legal or payment copy.</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="do"><b>Say</b><ul><li>Sell your beats. Get paid on MoMo.</li><li>Your full track stays protected.</li><li>Every licence shows its terms up front.</li></ul></div>
+    <div class="dont"><b>Avoid</b><ul><li>Unleash your creative potential with our cutting-edge solution!</li><li>Guaranteed hits / get famous fast</li><li>Made-up numbers or testimonials</li></ul></div>
+  </div>
+  <h3>Writing rules</h3>
+  <table>
+    <tr><th>Topic</th><th>Rule</th></tr>
+    <tr><td>Our name</td><td><strong>SoundzRoot</strong> in sentences (capital S and R, one word). <strong>SOUNDZROOT</strong> only inside the logo. Website: soundzroot.com.</td></tr>
+    <tr><td>Spelling</td><td>British English, as used in Ghana: <em>licence</em> (noun), <em>colour</em>, <em>programme</em>.</td></tr>
+    <tr><td>Money</td><td>GHS before the amount, comma for thousands: <code>GHS 1,200</code>. Say "MoMo" or "Mobile Money", and name networks correctly (MTN MoMo, Telecel Cash).</td></tr>
+    <tr><td>Time &amp; dates</td><td>24-hour time and short dates: <code>Sat 14:00</code>, <code>12 Dec</code>.</td></tr>
+    <tr><td>Calls to action</td><td>Verb first, short: "Join free", "Start selling", "Book a session", "Set up your studio".</td></tr>
+    <tr><td>Claims</td><td>Only promise what the product does today. Check with the team before quoting a number.</td></tr>
+  </table>
+</section>
+
+<!-- SOCIAL -->
+<section id="social">
+  <div class="eyebrow">07 · Social &amp; video</div>
+  <h2>Ready-made for every profile.</h2>
+  <div class="grid g3" style="margin-top:20px">
+    <div><div class="tile dark" style="padding:0;overflow:hidden"><img src="social/soundzroot-social-avatar.png" alt="Avatar" style="max-height:none;width:100%;height:100%;object-fit:cover"></div><div class="cap"><b>Profile picture</b> · 1080 × 1080, all platforms</div><div class="dl"><a href="social/soundzroot-social-avatar.png" download>PNG</a></div></div>
+    <div style="grid-column:span 2"><div class="tile dark" style="padding:0;overflow:hidden;min-height:0"><img src="social/soundzroot-social-x-header-1500x500.png" alt="X header" style="max-height:none;width:100%"></div><div class="cap"><b>X / LinkedIn header</b> · 1500 × 500</div><div class="dl"><a href="social/soundzroot-social-x-header-1500x500.png" download>PNG</a></div></div>
+    <div style="grid-column:span 2"><div class="tile dark" style="padding:0;overflow:hidden;min-height:0"><img src="social/soundzroot-social-youtube-banner-2560x1440.png" alt="YouTube banner" style="max-height:none;width:100%"></div><div class="cap"><b>YouTube banner</b> · 2560 × 1440 (content sits in the safe centre)</div><div class="dl"><a href="social/soundzroot-social-youtube-banner-2560x1440.png" download>PNG</a></div></div>
+    <div><div class="tile dark" style="padding:0;overflow:hidden;min-height:0"><img src="social/soundzroot-social-og-1200x630.png" alt="Link preview" style="max-height:none;width:100%"></div><div class="cap"><b>Link preview (OG)</b> · 1200 × 630</div><div class="dl"><a href="social/soundzroot-social-og-1200x630.png" download>PNG</a></div></div>
+  </div>
+  <h3>Video rules</h3>
+  <table>
+    <tr><th>Rule</th><th>Detail</th></tr>
+    <tr><td>Format</td><td>Vertical 9:16, 1080 × 1920, 20–45 seconds for TikTok, Reels, Shorts and WhatsApp Status.</td></tr>
+    <tr><td>Structure</td><td>Hook in the first 3 seconds → 3–4 product moments → benefit → end card.</td></tr>
+    <tr><td>Captions</td><td>Always on, big and centred in the lower third, current word in gold. Most people watch muted.</td></tr>
+    <tr><td>End card</td><td>Wordmark, one-line promise, gold "soundzroot.com" pill, short CTA underneath.</td></tr>
+    <tr><td>Safe areas</td><td>Keep text out of the top 150 px and bottom 380 px, where platform buttons sit.</td></tr>
+    <tr><td>Music</td><td>Original Afrobeats/Amapiano-flavoured bed, kept low under the voice.</td></tr>
+  </table>
+  <p style="margin-top:14px">The explainer series and how to make new ones: <a href="../VIDEO-PLAN.md">marketing/VIDEO-PLAN.md</a>.</p>
+</section>
+
+<!-- ASSETS -->
+<section id="assets">
+  <div class="eyebrow">08 · Asset index</div>
+  <h2>Everything in one folder.</h2>
+  <p>All files live in <code>marketing/brand/</code>. SVGs scale to any size; PNGs have transparent backgrounds except the app icon and social images.</p>
+  <table>
+    <tr><th>File</th><th>Use</th></tr>
+    <tr><td>logo/soundzroot-logo-mark.svg · .png</td><td>Mark, full colour, dark backgrounds</td></tr>
+    <tr><td>logo/soundzroot-logo-mark-on-light.svg · .png</td><td>Mark, deeper colours for white and paper</td></tr>
+    <tr><td>logo/soundzroot-logo-mark-white / -ink</td><td>One-colour mark</td></tr>
+    <tr><td>logo/soundzroot-logo-horizontal-on-dark / -on-light / -white.png</td><td>Mark + wordmark, 3600 px wide</td></tr>
+    <tr><td>logo/soundzroot-logo-stacked-on-dark / -on-light.png</td><td>Stacked lockup, 2400 × 2000</td></tr>
+    <tr><td>logo/soundzroot-app-icon.svg · .png</td><td>App icon, favicon base, avatars</td></tr>
+    <tr><td>social/*.png</td><td>Avatar, X/LinkedIn header, YouTube banner, link preview</td></tr>
+  </table>
+  <p style="margin-top:14px">The files are generated from code (<code>marketing/videos/src/BrandStills.tsx</code>). To change one, edit it there and run <code>npx remotion still &lt;id&gt;</code>, so every asset stays in sync.</p>
+</section>
+</div>
+
+<footer><div class="wrap">SoundzRoot brand guide · v1 · December 2026 · Questions: the SoundzRoot team.</div></footer>
+</body>
+</html>

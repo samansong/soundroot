@@ -1,4 +1,5 @@
 import { Composition, Folder } from "remotion";
+import { BrandStills } from "./BrandStills";
 import { FPS, totalFrames } from "./Explainer";
 import { Anthem, anthemScenes } from "./videos/Anthem";
 import { Beatmakers, beatmakerScenes } from "./videos/Beatmakers";
@@ -6,10 +7,15 @@ import { Studios, studioScenes } from "./videos/Studios";
 import { BeatToMaster, beatToMasterScenes } from "./videos/BeatToMaster";
 import { OpenToOffers, offersScenes } from "./videos/OpenToOffers";
 import { ExactSecond, exactSecondScenes } from "./videos/ExactSecond";
+import { Licences, licenceScenes } from "./videos/Licences";
+import { Deposits, depositScenes } from "./videos/Deposits";
+import { Protected, protectedScenes } from "./videos/Protected";
 
 // Vertical 9:16 for TikTok, Reels, Shorts and WhatsApp Status. Length follows the voiceover.
 export const RemotionRoot: React.FC = () => {
   return (
+    <>
+    <BrandStills />
     <Folder name="Explainers">
       <Composition id="SoundzRoot-01-Anthem" component={Anthem} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(anthemScenes)} />
       <Composition id="SoundzRoot-02-Beatmakers" component={Beatmakers} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(beatmakerScenes)} />
@@ -17,6 +23,10 @@ export const RemotionRoot: React.FC = () => {
       <Composition id="SoundzRoot-04-BeatToMaster" component={BeatToMaster} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(beatToMasterScenes)} />
       <Composition id="SoundzRoot-05-OpenToOffers" component={OpenToOffers} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(offersScenes)} />
       <Composition id="SoundzRoot-06-ExactSecond" component={ExactSecond} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(exactSecondScenes)} />
+      <Composition id="SoundzRoot-07-Licences" component={Licences} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(licenceScenes)} />
+      <Composition id="SoundzRoot-08-Deposits" component={Deposits} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(depositScenes)} />
+      <Composition id="SoundzRoot-09-Protected" component={Protected} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(protectedScenes)} />
     </Folder>
+    </>
   );
 };

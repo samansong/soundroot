@@ -2666,5 +2666,1303 @@
     "end": 4
    }
   ]
+ },
+ "v7-1": {
+  "duration": 4.96,
+  "words": [
+   {
+    "text": "[curious]",
+    "type": "word",
+    "start": 0,
+    "end": 0.128
+   },
+   {
+    "text": "Basic,",
+    "type": "word",
+    "start": 0.16,
+    "end": 0.96
+   },
+   {
+    "text": "premium,",
+    "type": "word",
+    "start": 1.12,
+    "end": 2
+   },
+   {
+    "text": "exclusive…",
+    "type": "word",
+    "start": 2.44,
+    "end": 3.36
+   },
+   {
+    "text": "what",
+    "type": "word",
+    "start": 3.44,
+    "end": 3.52
+   },
+   {
+    "text": "do",
+    "type": "word",
+    "start": 3.6,
+    "end": 3.68
+   },
+   {
+    "text": "you",
+    "type": "word",
+    "start": 3.72,
+    "end": 3.76
+   },
+   {
+    "text": "actually",
+    "type": "word",
+    "start": 3.96,
+    "end": 4.16
+   },
+   {
+    "text": "get?",
+    "type": "word",
+    "start": 4.24,
+    "end": 4.96
+   }
+  ]
+ },
+ "v7-2": {
+  "duration": 6.48,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.114
+   },
+   {
+    "text": "On",
+    "type": "word",
+    "start": 0.137,
+    "end": 0.16
+   },
+   {
+    "text": "SoundzRoot,",
+    "type": "word",
+    "start": 0.24,
+    "end": 1.04
+   },
+   {
+    "text": "every",
+    "type": "word",
+    "start": 1.16,
+    "end": 1.28
+   },
+   {
+    "text": "licence",
+    "type": "word",
+    "start": 1.36,
+    "end": 1.76
+   },
+   {
+    "text": "shows",
+    "type": "word",
+    "start": 1.88,
+    "end": 2
+   },
+   {
+    "text": "its",
+    "type": "word",
+    "start": 2.08,
+    "end": 2.16
+   },
+   {
+    "text": "terms",
+    "type": "word",
+    "start": 2.24,
+    "end": 2.48
+   },
+   {
+    "text": "up",
+    "type": "word",
+    "start": 2.64,
+    "end": 2.8
+   },
+   {
+    "text": "front.",
+    "type": "word",
+    "start": 2.88,
+    "end": 3.52
+   },
+   {
+    "text": "Files,",
+    "type": "word",
+    "start": 3.76,
+    "end": 4.08
+   },
+   {
+    "text": "streams,",
+    "type": "word",
+    "start": 4.16,
+    "end": 4.8
+   },
+   {
+    "text": "videos,",
+    "type": "word",
+    "start": 4.88,
+    "end": 5.6
+   },
+   {
+    "text": "how",
+    "type": "word",
+    "start": 5.68,
+    "end": 5.76
+   },
+   {
+    "text": "long.",
+    "type": "word",
+    "start": 5.84,
+    "end": 6.48
+   }
+  ]
+ },
+ "v7-3": {
+  "duration": 5.68,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.32
+   },
+   {
+    "text": "Basic",
+    "type": "word",
+    "start": 0.4,
+    "end": 0.48
+   },
+   {
+    "text": "gets",
+    "type": "word",
+    "start": 0.56,
+    "end": 0.8
+   },
+   {
+    "text": "you",
+    "type": "word",
+    "start": 0.84,
+    "end": 0.88
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 0.96,
+    "end": 1.04
+   },
+   {
+    "text": "MP3.",
+    "type": "word",
+    "start": 1.12,
+    "end": 2.24
+   },
+   {
+    "text": "Premium",
+    "type": "word",
+    "start": 2.48,
+    "end": 2.72
+   },
+   {
+    "text": "adds",
+    "type": "word",
+    "start": 2.84,
+    "end": 2.96
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 3.04,
+    "end": 3.08
+   },
+   {
+    "text": "studio",
+    "type": "word",
+    "start": 3.12,
+    "end": 3.52
+   },
+   {
+    "text": "WAV,",
+    "type": "word",
+    "start": 3.6,
+    "end": 4.08
+   },
+   {
+    "text": "and",
+    "type": "word",
+    "start": 4.2,
+    "end": 4.32
+   },
+   {
+    "text": "more",
+    "type": "word",
+    "start": 4.44,
+    "end": 4.56
+   },
+   {
+    "text": "room",
+    "type": "word",
+    "start": 4.68,
+    "end": 4.8
+   },
+   {
+    "text": "to",
+    "type": "word",
+    "start": 4.88,
+    "end": 4.96
+   },
+   {
+    "text": "grow.",
+    "type": "word",
+    "start": 5.12,
+    "end": 5.68
+   }
+  ]
+ },
+ "v7-4": {
+  "duration": 4.72,
+  "words": [
+   {
+    "text": "[confident]",
+    "type": "word",
+    "start": 0,
+    "end": 0.457
+   },
+   {
+    "text": "Exclusive",
+    "type": "word",
+    "start": 0.549,
+    "end": 0.64
+   },
+   {
+    "text": "means",
+    "type": "word",
+    "start": 0.72,
+    "end": 1.04
+   },
+   {
+    "text": "it's",
+    "type": "word",
+    "start": 1.2,
+    "end": 1.44
+   },
+   {
+    "text": "yours",
+    "type": "word",
+    "start": 1.52,
+    "end": 1.84
+   },
+   {
+    "text": "alone.",
+    "type": "word",
+    "start": 1.92,
+    "end": 2.68
+   },
+   {
+    "text": "The",
+    "type": "word",
+    "start": 2.88,
+    "end": 2.96
+   },
+   {
+    "text": "beat",
+    "type": "word",
+    "start": 3.08,
+    "end": 3.2
+   },
+   {
+    "text": "comes",
+    "type": "word",
+    "start": 3.28,
+    "end": 3.52
+   },
+   {
+    "text": "off",
+    "type": "word",
+    "start": 3.68,
+    "end": 3.84
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 3.92,
+    "end": 4
+   },
+   {
+    "text": "store.",
+    "type": "word",
+    "start": 4.2,
+    "end": 4.72
+   }
+  ]
+ },
+ "v7-5": {
+  "duration": 5.52,
+  "words": [
+   {
+    "text": "[warm]",
+    "type": "word",
+    "start": 0,
+    "end": 0.128
+   },
+   {
+    "text": "Every",
+    "type": "word",
+    "start": 0.16,
+    "end": 0.4
+   },
+   {
+    "text": "purchase",
+    "type": "word",
+    "start": 0.48,
+    "end": 0.96
+   },
+   {
+    "text": "comes",
+    "type": "word",
+    "start": 1.04,
+    "end": 1.28
+   },
+   {
+    "text": "with",
+    "type": "word",
+    "start": 1.36,
+    "end": 1.44
+   },
+   {
+    "text": "a",
+    "type": "word",
+    "start": 1.48,
+    "end": 1.52
+   },
+   {
+    "text": "licence",
+    "type": "word",
+    "start": 1.6,
+    "end": 2
+   },
+   {
+    "text": "PDF.",
+    "type": "word",
+    "start": 2.08,
+    "end": 2.92
+   },
+   {
+    "text": "The",
+    "type": "word",
+    "start": 3.12,
+    "end": 3.2
+   },
+   {
+    "text": "terms",
+    "type": "word",
+    "start": 3.28,
+    "end": 3.52
+   },
+   {
+    "text": "you",
+    "type": "word",
+    "start": 3.6,
+    "end": 3.68
+   },
+   {
+    "text": "bought",
+    "type": "word",
+    "start": 3.76,
+    "end": 4
+   },
+   {
+    "text": "are",
+    "type": "word",
+    "start": 4.24,
+    "end": 4.32
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 4.4,
+    "end": 4.48
+   },
+   {
+    "text": "terms",
+    "type": "word",
+    "start": 4.56,
+    "end": 4.8
+   },
+   {
+    "text": "you",
+    "type": "word",
+    "start": 4.88,
+    "end": 4.96
+   },
+   {
+    "text": "keep.",
+    "type": "word",
+    "start": 5.04,
+    "end": 5.6
+   }
+  ]
+ },
+ "v7-6": {
+  "duration": 4,
+  "words": [
+   {
+    "text": "[confident]",
+    "type": "word",
+    "start": 0,
+    "end": 0.133
+   },
+   {
+    "text": "Licences",
+    "type": "word",
+    "start": 0.16,
+    "end": 0.88
+   },
+   {
+    "text": "without",
+    "type": "word",
+    "start": 0.96,
+    "end": 1.44
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 1.48,
+    "end": 1.52
+   },
+   {
+    "text": "confusion.",
+    "type": "word",
+    "start": 1.6,
+    "end": 2.4
+   },
+   {
+    "text": "Only",
+    "type": "word",
+    "start": 2.56,
+    "end": 2.88
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 2.96,
+    "end": 3.04
+   },
+   {
+    "text": "SoundzRoot.",
+    "type": "word",
+    "start": 3.2,
+    "end": 4.08
+   }
+  ]
+ },
+ "v8-1": {
+  "duration": 4.08,
+  "words": [
+   {
+    "text": "[playful,",
+    "type": "word",
+    "start": 0,
+    "end": 0.067
+   },
+   {
+    "text": "exasperated]",
+    "type": "word",
+    "start": 0.08,
+    "end": 0.133
+   },
+   {
+    "text": "\"I'm",
+    "type": "word",
+    "start": 0.147,
+    "end": 0.32
+   },
+   {
+    "text": "coming,",
+    "type": "word",
+    "start": 0.4,
+    "end": 0.96
+   },
+   {
+    "text": "I'll",
+    "type": "word",
+    "start": 1.04,
+    "end": 1.28
+   },
+   {
+    "text": "send",
+    "type": "word",
+    "start": 1.4,
+    "end": 1.52
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 1.6,
+    "end": 1.68
+   },
+   {
+    "text": "deposit.\"",
+    "type": "word",
+    "start": 2,
+    "end": 2.8
+   },
+   {
+    "text": "Then…",
+    "type": "word",
+    "start": 2.96,
+    "end": 3.32
+   },
+   {
+    "text": "nothing.",
+    "type": "word",
+    "start": 3.52,
+    "end": 4.16
+   }
+  ]
+ },
+ "v8-2": {
+  "duration": 5.44,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.067
+   },
+   {
+    "text": "On",
+    "type": "word",
+    "start": 0.08,
+    "end": 0.24
+   },
+   {
+    "text": "SoundzRoot,",
+    "type": "word",
+    "start": 0.32,
+    "end": 1.12
+   },
+   {
+    "text": "a",
+    "type": "word",
+    "start": 1.16,
+    "end": 1.2
+   },
+   {
+    "text": "slot",
+    "type": "word",
+    "start": 1.28,
+    "end": 1.52
+   },
+   {
+    "text": "is",
+    "type": "word",
+    "start": 1.6,
+    "end": 1.84
+   },
+   {
+    "text": "only",
+    "type": "word",
+    "start": 1.92,
+    "end": 2.16
+   },
+   {
+    "text": "held",
+    "type": "word",
+    "start": 2.24,
+    "end": 2.48
+   },
+   {
+    "text": "for",
+    "type": "word",
+    "start": 2.56,
+    "end": 2.64
+   },
+   {
+    "text": "fifteen",
+    "type": "word",
+    "start": 2.72,
+    "end": 3.12
+   },
+   {
+    "text": "minutes,",
+    "type": "word",
+    "start": 3.2,
+    "end": 3.68
+   },
+   {
+    "text": "until",
+    "type": "word",
+    "start": 3.84,
+    "end": 4
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 4.04,
+    "end": 4.08
+   },
+   {
+    "text": "deposit",
+    "type": "word",
+    "start": 4.16,
+    "end": 4.56
+   },
+   {
+    "text": "is",
+    "type": "word",
+    "start": 4.64,
+    "end": 4.72
+   },
+   {
+    "text": "paid.",
+    "type": "word",
+    "start": 4.92,
+    "end": 5.28
+   }
+  ]
+ },
+ "v8-3": {
+  "duration": 5.44,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.171
+   },
+   {
+    "text": "Artists",
+    "type": "word",
+    "start": 0.206,
+    "end": 0.48
+   },
+   {
+    "text": "pay",
+    "type": "word",
+    "start": 0.56,
+    "end": 0.8
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 0.88,
+    "end": 0.96
+   },
+   {
+    "text": "MoMo",
+    "type": "word",
+    "start": 1.04,
+    "end": 1.44
+   },
+   {
+    "text": "or",
+    "type": "word",
+    "start": 1.52,
+    "end": 1.6
+   },
+   {
+    "text": "card.",
+    "type": "word",
+    "start": 1.68,
+    "end": 2.24
+   },
+   {
+    "text": "You",
+    "type": "word",
+    "start": 2.4,
+    "end": 2.48
+   },
+   {
+    "text": "set",
+    "type": "word",
+    "start": 2.56,
+    "end": 2.64
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 2.72,
+    "end": 2.8
+   },
+   {
+    "text": "deposit,",
+    "type": "word",
+    "start": 3.08,
+    "end": 3.52
+   },
+   {
+    "text": "and",
+    "type": "word",
+    "start": 3.64,
+    "end": 3.76
+   },
+   {
+    "text": "your",
+    "type": "word",
+    "start": 3.84,
+    "end": 3.92
+   },
+   {
+    "text": "cancellation",
+    "type": "word",
+    "start": 4,
+    "end": 4.56
+   },
+   {
+    "text": "policy.",
+    "type": "word",
+    "start": 4.64,
+    "end": 5.28
+   }
+  ]
+ },
+ "v8-4": {
+  "duration": 4.88,
+  "words": [
+   {
+    "text": "[confident]",
+    "type": "word",
+    "start": 0,
+    "end": 0.133
+   },
+   {
+    "text": "No",
+    "type": "word",
+    "start": 0.16,
+    "end": 0.24
+   },
+   {
+    "text": "deposit,",
+    "type": "word",
+    "start": 0.32,
+    "end": 0.96
+   },
+   {
+    "text": "no",
+    "type": "word",
+    "start": 1.12,
+    "end": 1.28
+   },
+   {
+    "text": "booking.",
+    "type": "word",
+    "start": 1.36,
+    "end": 2.04
+   },
+   {
+    "text": "Every",
+    "type": "word",
+    "start": 2.24,
+    "end": 2.48
+   },
+   {
+    "text": "session",
+    "type": "word",
+    "start": 2.64,
+    "end": 2.88
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 2.96,
+    "end": 3.04
+   },
+   {
+    "text": "your",
+    "type": "word",
+    "start": 3.12,
+    "end": 3.2
+   },
+   {
+    "text": "calendar",
+    "type": "word",
+    "start": 3.44,
+    "end": 3.68
+   },
+   {
+    "text": "is",
+    "type": "word",
+    "start": 3.76,
+    "end": 3.84
+   },
+   {
+    "text": "a",
+    "type": "word",
+    "start": 3.92,
+    "end": 4.08
+   },
+   {
+    "text": "paid",
+    "type": "word",
+    "start": 4.24,
+    "end": 4.4
+   },
+   {
+    "text": "one.",
+    "type": "word",
+    "start": 4.48,
+    "end": 4.96
+   }
+  ]
+ },
+ "v8-5": {
+  "duration": 4.64,
+  "words": [
+   {
+    "text": "[confident]",
+    "type": "word",
+    "start": 0,
+    "end": 0.133
+   },
+   {
+    "text": "Stop",
+    "type": "word",
+    "start": 0.16,
+    "end": 0.4
+   },
+   {
+    "text": "chasing",
+    "type": "word",
+    "start": 0.56,
+    "end": 0.88
+   },
+   {
+    "text": "deposits.",
+    "type": "word",
+    "start": 1.04,
+    "end": 1.88
+   },
+   {
+    "text": "Set",
+    "type": "word",
+    "start": 2.08,
+    "end": 2.24
+   },
+   {
+    "text": "up",
+    "type": "word",
+    "start": 2.32,
+    "end": 2.4
+   },
+   {
+    "text": "your",
+    "type": "word",
+    "start": 2.48,
+    "end": 2.56
+   },
+   {
+    "text": "studio",
+    "type": "word",
+    "start": 2.76,
+    "end": 2.96
+   },
+   {
+    "text": "free",
+    "type": "word",
+    "start": 3.12,
+    "end": 3.52
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 3.6,
+    "end": 3.76
+   },
+   {
+    "text": "SoundzRoot.",
+    "type": "word",
+    "start": 3.84,
+    "end": 4.72
+   }
+  ]
+ },
+ "v9-1": {
+  "duration": 5.36,
+  "words": [
+   {
+    "text": "[serious]",
+    "type": "word",
+    "start": 0,
+    "end": 0.16
+   },
+   {
+    "text": "You",
+    "type": "word",
+    "start": 0.2,
+    "end": 0.24
+   },
+   {
+    "text": "posted",
+    "type": "word",
+    "start": 0.44,
+    "end": 0.64
+   },
+   {
+    "text": "your",
+    "type": "word",
+    "start": 0.72,
+    "end": 0.8
+   },
+   {
+    "text": "beat",
+    "type": "word",
+    "start": 0.88,
+    "end": 1.04
+   },
+   {
+    "text": "online…",
+    "type": "word",
+    "start": 1.12,
+    "end": 2.16
+   },
+   {
+    "text": "and",
+    "type": "word",
+    "start": 2.24,
+    "end": 2.32
+   },
+   {
+    "text": "heard",
+    "type": "word",
+    "start": 2.4,
+    "end": 2.48
+   },
+   {
+    "text": "it",
+    "type": "word",
+    "start": 2.56,
+    "end": 2.64
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 2.76,
+    "end": 2.88
+   },
+   {
+    "text": "someone",
+    "type": "word",
+    "start": 3.04,
+    "end": 3.2
+   },
+   {
+    "text": "else's",
+    "type": "word",
+    "start": 3.32,
+    "end": 3.68
+   },
+   {
+    "text": "song.",
+    "type": "word",
+    "start": 3.84,
+    "end": 4.48
+   },
+   {
+    "text": "Unpaid.",
+    "type": "word",
+    "start": 4.6,
+    "end": 5.44
+   }
+  ]
+ },
+ "v9-2": {
+  "duration": 4.56,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.067
+   },
+   {
+    "text": "On",
+    "type": "word",
+    "start": 0.08,
+    "end": 0.16
+   },
+   {
+    "text": "SoundzRoot,",
+    "type": "word",
+    "start": 0.24,
+    "end": 1.12
+   },
+   {
+    "text": "buyers",
+    "type": "word",
+    "start": 1.2,
+    "end": 1.52
+   },
+   {
+    "text": "only",
+    "type": "word",
+    "start": 1.6,
+    "end": 1.84
+   },
+   {
+    "text": "hear",
+    "type": "word",
+    "start": 1.92,
+    "end": 2.08
+   },
+   {
+    "text": "a",
+    "type": "word",
+    "start": 2.16,
+    "end": 2.32
+   },
+   {
+    "text": "tagged,",
+    "type": "word",
+    "start": 2.44,
+    "end": 2.88
+   },
+   {
+    "text": "thirty-second",
+    "type": "word",
+    "start": 2.96,
+    "end": 3.6
+   },
+   {
+    "text": "preview.",
+    "type": "word",
+    "start": 3.68,
+    "end": 4.56
+   }
+  ]
+ },
+ "v9-3": {
+  "duration": 4.8,
+  "words": [
+   {
+    "text": "[upbeat]",
+    "type": "word",
+    "start": 0,
+    "end": 0.067
+   },
+   {
+    "text": "Your",
+    "type": "word",
+    "start": 0.08,
+    "end": 0.24
+   },
+   {
+    "text": "full",
+    "type": "word",
+    "start": 0.32,
+    "end": 0.48
+   },
+   {
+    "text": "WAV",
+    "type": "word",
+    "start": 0.56,
+    "end": 0.8
+   },
+   {
+    "text": "and",
+    "type": "word",
+    "start": 0.84,
+    "end": 0.88
+   },
+   {
+    "text": "stems",
+    "type": "word",
+    "start": 0.96,
+    "end": 1.36
+   },
+   {
+    "text": "stay",
+    "type": "word",
+    "start": 1.48,
+    "end": 1.6
+   },
+   {
+    "text": "locked,",
+    "type": "word",
+    "start": 1.76,
+    "end": 2.28
+   },
+   {
+    "text": "and",
+    "type": "word",
+    "start": 2.4,
+    "end": 2.56
+   },
+   {
+    "text": "are",
+    "type": "word",
+    "start": 2.64,
+    "end": 2.72
+   },
+   {
+    "text": "delivered",
+    "type": "word",
+    "start": 2.8,
+    "end": 3.2
+   },
+   {
+    "text": "only",
+    "type": "word",
+    "start": 3.28,
+    "end": 3.6
+   },
+   {
+    "text": "after",
+    "type": "word",
+    "start": 3.68,
+    "end": 3.92
+   },
+   {
+    "text": "payment.",
+    "type": "word",
+    "start": 4,
+    "end": 4.8
+   }
+  ]
+ },
+ "v9-4": {
+  "duration": 4.48,
+  "words": [
+   {
+    "text": "[warm]",
+    "type": "word",
+    "start": 0,
+    "end": 0.16
+   },
+   {
+    "text": "And",
+    "type": "word",
+    "start": 0.2,
+    "end": 0.24
+   },
+   {
+    "text": "every",
+    "type": "word",
+    "start": 0.32,
+    "end": 0.64
+   },
+   {
+    "text": "sale",
+    "type": "word",
+    "start": 0.72,
+    "end": 1.04
+   },
+   {
+    "text": "comes",
+    "type": "word",
+    "start": 1.12,
+    "end": 1.36
+   },
+   {
+    "text": "with",
+    "type": "word",
+    "start": 1.44,
+    "end": 1.52
+   },
+   {
+    "text": "a",
+    "type": "word",
+    "start": 1.56,
+    "end": 1.6
+   },
+   {
+    "text": "licence",
+    "type": "word",
+    "start": 1.68,
+    "end": 2.16
+   },
+   {
+    "text": "that",
+    "type": "word",
+    "start": 2.24,
+    "end": 2.4
+   },
+   {
+    "text": "credits",
+    "type": "word",
+    "start": 2.64,
+    "end": 2.88
+   },
+   {
+    "text": "you",
+    "type": "word",
+    "start": 2.96,
+    "end": 3.28
+   },
+   {
+    "text": "as",
+    "type": "word",
+    "start": 3.36,
+    "end": 3.44
+   },
+   {
+    "text": "the",
+    "type": "word",
+    "start": 3.52,
+    "end": 3.6
+   },
+   {
+    "text": "producer.",
+    "type": "word",
+    "start": 3.88,
+    "end": 4.48
+   }
+  ]
+ },
+ "v9-5": {
+  "duration": 3.44,
+  "words": [
+   {
+    "text": "[confident]",
+    "type": "word",
+    "start": 0,
+    "end": 0.067
+   },
+   {
+    "text": "Your",
+    "type": "word",
+    "start": 0.08,
+    "end": 0.24
+   },
+   {
+    "text": "beats,",
+    "type": "word",
+    "start": 0.32,
+    "end": 0.76
+   },
+   {
+    "text": "protected.",
+    "type": "word",
+    "start": 0.88,
+    "end": 1.72
+   },
+   {
+    "text": "Sell",
+    "type": "word",
+    "start": 1.92,
+    "end": 2.08
+   },
+   {
+    "text": "them",
+    "type": "word",
+    "start": 2.16,
+    "end": 2.24
+   },
+   {
+    "text": "on",
+    "type": "word",
+    "start": 2.32,
+    "end": 2.48
+   },
+   {
+    "text": "SoundzRoot.",
+    "type": "word",
+    "start": 2.64,
+    "end": 3.28
+   }
+  ]
  }
 }

@@ -20,6 +20,9 @@ Get Ghanaian artists, beatmakers and studio owners to **sign up at soundzroot.co
 
 ## House style
 
+The full brand guide (logo files, colours, type, voice) is in [`brand/index.html`](brand/index.html).
+
+
 - **Look:** the app's night-studio palette (deep ink, kente gold, lagoon teal, plum), glassy panels, waveforms and equalizer bars, the AI listener photography from the homepage. Fast cuts (1.5–3 s per beat), motion on every scene.
 - **Voice:** warm Ghanaian/West African English, confident and friendly. Light local flavour ("no wahala", "chale") used sparingly so it lands.
 - **Music:** original Afrobeats/Amapiano-flavoured bed under the voice, ducked during speech.
@@ -40,9 +43,9 @@ Get Ghanaian artists, beatmakers and studio owners to **sign up at soundzroot.co
 | 4 | **From beat to master** | Artists | 32 s | License a beat → book a room → approve your mix | ✅ First cut |
 | 5 | **Open to offers: exclusives your way** | Beatmakers | 23 s | Let buyers make offers on exclusives | ✅ First cut |
 | 6 | **Feedback at the exact second** | Artists + studios | 26 s | Timestamped comments on the waveform, share a mix by link | ✅ First cut |
-| 7 | Licenses without confusion | Artists | 30 s | What basic / premium / exclusive actually give you | Planned |
-| 8 | Stop chasing deposits | Studios | 25 s | Deposits on MoMo before the session | Planned |
-| 9 | Your beats are protected | Beatmakers | 25 s | Tagged 30-second previews, full file only after purchase | Planned |
+| 7 | **Licences without the confusion** | Artists | 35 s | What basic / premium / exclusive actually give you | ✅ First cut |
+| 8 | **Stop chasing deposits** | Studios | 28 s | 15-minute holds, deposits on MoMo or card before the session | ✅ First cut |
+| 9 | **Your beats are protected** | Beatmakers | 26 s | Tagged 30-second previews, full file only after purchase | ✅ First cut |
 | 10 | Studio spotlight (real studio) | Everyone | 45 s | Filmed with a partner studio — social proof | Needs a partner |
 
 ## Posting rhythm (first 4 weeks)
