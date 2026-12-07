@@ -37,9 +37,9 @@ Get Ghanaian artists, beatmakers and studio owners to **sign up at soundzroot.co
 | 1 | **Where African music gets made** | Everyone | 30 s | One home for beats, studios and finished songs | ✅ First cut |
 | 2 | **Sell your beats, get paid on MoMo** | Beatmakers | 35 s | Upload → cover art → licenses → paid | ✅ First cut |
 | 3 | **Your studio, fully booked** | Studios | 35 s | Calendar that can't double-book, deposits, client reviews | ✅ First cut |
-| 4 | From beat to master | Artists | 40 s | License a beat → book a room → approve your mix | Planned |
-| 5 | Open to offers: exclusives your way | Beatmakers | 25 s | Let buyers make offers on exclusives | Planned |
-| 6 | Feedback at the exact second | Artists + studios | 25 s | Timestamped comments on the waveform, share a mix by link | Planned |
+| 4 | **From beat to master** | Artists | 32 s | License a beat → book a room → approve your mix | ✅ First cut |
+| 5 | **Open to offers: exclusives your way** | Beatmakers | 23 s | Let buyers make offers on exclusives | ✅ First cut |
+| 6 | **Feedback at the exact second** | Artists + studios | 26 s | Timestamped comments on the waveform, share a mix by link | ✅ First cut |
 | 7 | Licenses without confusion | Artists | 30 s | What basic / premium / exclusive actually give you | Planned |
 | 8 | Stop chasing deposits | Studios | 25 s | Deposits on MoMo before the session | Planned |
 | 9 | Your beats are protected | Beatmakers | 25 s | Tagged 30-second previews, full file only after purchase | Planned |

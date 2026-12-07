@@ -164,3 +164,22 @@ export const EndCard: React.FC<{ line: string; cta: string; start?: number }> = 
     </AbsoluteFill>
   );
 };
+
+/** Eyebrow + big headline at the top of a scene, fading up on entry. */
+export const Headline: React.FC<{ eyebrow?: string; children: React.ReactNode; color?: string; top?: number }> = ({ eyebrow, children, color = C.gold, top = 170 }) => {
+  const p = useP(0, 0.6);
+  return (
+    <div style={{ position: "absolute", top, left: 80, right: 80, opacity: p, translate: `0 ${30 * (1 - p)}px` }}>
+      {eyebrow && <Eyebrow color={color}>{eyebrow}</Eyebrow>}
+      <div style={{ marginTop: 18, fontFamily: display, fontWeight: 800, fontSize: 100, lineHeight: 1, letterSpacing: -3, color: C.text }}>{children}</div>
+    </div>
+  );
+};
+
+/** Progress 0→1 for a staggered item that starts at `at` seconds. */
+export const stagger = (t: number, at: number, dur = 0.4) => Math.min(1, Math.max(0, (t - at) / dur));
+
+/** Rounded pill label. */
+export const Pill: React.FC<{ children: React.ReactNode; color?: string; bg?: string; size?: number; style?: React.CSSProperties }> = ({ children, color = C.teal2, bg = "rgba(63,209,179,0.14)", size = 30, style }) => (
+  <span style={{ display: "inline-flex", alignItems: "center", gap: 10, padding: `${size * 0.35}px ${size * 0.75}px`, borderRadius: 999, background: bg, color, fontFamily: body, fontWeight: 800, fontSize: size, ...style }}>{children}</span>
+);
