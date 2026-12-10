@@ -300,8 +300,11 @@ export function signPayload(body: string) {
   return crypto.createHmac("sha256", webhookSecret()).update(body).digest("hex");
 }
 
+/** The sandbox "provider" exists only for development, tests and opt-in demo servers, never alongside a real provider. */
+export const sandboxAllowed = () => !paystack.paystackEnabled() && (process.env.NODE_ENV !== "production" || process.env.SANDBOX_PAYMENTS === "1");
+
 export function sandboxAuthorize(providerRef: string, outcome: "succeed" | "fail", origin: string) {
-  assertPaymentsOpen();
+  if (!sandboxAllowed()) throw new AppError(503, "payments_unavailable", PAYMENTS_CLOSED_MESSAGE);
   const p = one("SELECT * FROM payments WHERE provider_ref=?", providerRef);
   if (!p) throw notFound();
   if (p.status !== "pending") throw conflict(`Payment already ${p.status}`);

@@ -898,3 +898,12 @@ test("Paystack: seller payout account, split checkout, confirmation counted once
     delete env.PAYSTACK_SECRET_KEY;
   }
 });
+
+test("The sandbox checkout can't be used alongside Paystack or in production", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const closed = (fn: () => unknown) => assert.throws(fn, (e: any) => e instanceof AppError && e.code === "payments_unavailable");
+  env.PAYSTACK_SECRET_KEY = "sk_live_fake_for_tests_only";
+  try { closed(() => billing.sandboxAuthorize("sp_anything", "succeed", "http://localhost")); } finally { delete env.PAYSTACK_SECRET_KEY; }
+  env.NODE_ENV = "production";
+  try { closed(() => billing.sandboxAuthorize("sp_anything", "succeed", "http://localhost")); } finally { env.NODE_ENV = "test"; }
+});

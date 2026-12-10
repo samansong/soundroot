@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { paymentsOpen, providerSession } from "@/server/modules/billing";
+import { providerSession, sandboxAllowed } from "@/server/modules/billing";
 import { SandboxPay } from "./SandboxPay";
 
 export const metadata = { title: "SandboxPay checkout (test mode)" };
@@ -7,7 +7,7 @@ export const metadata = { title: "SandboxPay checkout (test mode)" };
 // Simulates the payment provider's hosted checkout (a different "website").
 export default async function PayPage({ params }: { params: Promise<{ ref: string }> }) {
   const { ref } = await params;
-  if (!paymentsOpen()) {
+  if (!sandboxAllowed()) {
     return (
       <div className="page auth-wrap">
         <div className="card auth-card stack" style={{ padding: 30 }}>
