@@ -8,6 +8,7 @@ import { Waveform } from "@/components/visuals";
 import { TierCard, type TierRow } from "./LicenseEditor";
 import { CoverArtField } from "./CoverArtField";
 import { PayoutAccountForm } from "@/components/PayoutAccountForm";
+import { GenreSelect } from "@/components/GenreSelect";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
 type Tab = "catalog" | "upload" | "licenses" | "offers" | "sales" | "payouts" | "profile";
@@ -172,9 +173,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
           <div className="field-row">
             <label className="label">Title<input className="input" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
             <label className="label">Genre
-              <select className="select" value={meta.genre} onChange={(e) => setMeta({ ...meta, genre: e.target.value })}>
-                {["Afrobeats", "Amapiano", "Highlife", "Hiplife", "Asakaa Drill", "Gospel", "Afro House", "Afro Soul", "Alté", "Azonto"].map((g) => <option key={g}>{g}</option>)}
-              </select>
+              <GenreSelect value={meta.genre} onChange={(genre) => setMeta({ ...meta, genre })} />
             </label>
             <label className="label">Mood<input className="input" value={meta.mood} onChange={(e) => setMeta({ ...meta, mood: e.target.value })} placeholder="e.g. Late night" /></label>
           </div>
@@ -418,20 +417,18 @@ function OfferCard({ o, done }: { o: Offer; done: () => void }) {
   );
 }
 
-const GENRES = ["Afrobeats", "Amapiano", "Highlife", "Hiplife", "Asakaa Drill", "Gospel", "Afro House", "Afro Soul", "Alté", "Azonto"];
 type Meta = { title: string; genre: string; mood: string; bpm: number; key: string; description: string };
 
 /** Title, genre, mood, BPM, key and description — editable while the beat stays live. */
 function BeatDetails({ beatId, meta, setMeta, onSaved }: { beatId: string; meta: Meta; setMeta: (m: Meta) => void; onSaved: () => Promise<void> }) {
   const { busy, run } = useAsync();
-  const genres = GENRES.includes(meta.genre) ? GENRES : [meta.genre, ...GENRES];
   return (
     <div className="card flat stack beat-details">
       <b>Beat details</b>
       <label className="label">Title<input className="input" maxLength={120} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
       <div className="field-row">
         <label className="label">Genre
-          <select className="select" value={meta.genre} onChange={(e) => setMeta({ ...meta, genre: e.target.value })}>{genres.map((g) => <option key={g}>{g}</option>)}</select>
+          <GenreSelect value={meta.genre} onChange={(genre) => setMeta({ ...meta, genre })} />
         </label>
         <label className="label">Mood<input className="input" maxLength={40} value={meta.mood} onChange={(e) => setMeta({ ...meta, mood: e.target.value })} placeholder="e.g. Emotional" /></label>
         <label className="label">BPM<input className="input" type="number" min={40} max={220} value={meta.bpm} onChange={(e) => setMeta({ ...meta, bpm: Number(e.target.value) })} /></label>

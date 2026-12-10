@@ -907,3 +907,18 @@ test("The sandbox checkout can't be used alongside Paystack or in production", (
   env.NODE_ENV = "production";
   try { closed(() => billing.sandboxAuthorize("sp_anything", "succeed", "http://localhost")); } finally { env.NODE_ENV = "test"; }
 });
+
+test("Genres: only listed genres are accepted, in the list's spelling; older beats keep theirs", async () => {
+  const { GENRES } = await import("../src/lib/genres.ts");
+  assert.ok(GENRES.length > 120 && GENRES.includes("Gospel") && GENRES.includes("Amapiano") && GENRES.includes("Highlife"));
+  const id = catalog.createBeat(producer, { title: "Sunday Service", genre: "  afro gospel ", bpm: 80, key: "E major" }).id;
+  assert.equal(one("SELECT genre FROM beats WHERE id=?", id).genre, "Afro Gospel");
+  assert.throws(() => catalog.createBeat(producer, { title: "Made Up", genre: "Spacecore", bpm: 90, key: "C major" }), /Choose a genre from the list/);
+  // A beat saved before the list keeps its old genre when other details are edited, but can't be set to a new unlisted one.
+  run("UPDATE beats SET genre='Legacy Style' WHERE id=?", id);
+  catalog.updateBeat(producer, id, { title: "Sunday Service (Live)", genre: "Legacy Style" });
+  assert.deepEqual({ ...one("SELECT title, genre FROM beats WHERE id=?", id) }, { title: "Sunday Service (Live)", genre: "Legacy Style" });
+  assert.throws(() => catalog.updateBeat(producer, id, { genre: "Another Made Up" }), /Choose a genre from the list/);
+  catalog.updateBeat(producer, id, { genre: "praise" });
+  assert.equal(one("SELECT genre FROM beats WHERE id=?", id).genre, "Praise");
+});

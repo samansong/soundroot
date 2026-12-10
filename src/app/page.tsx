@@ -14,7 +14,7 @@ export default async function Home() {
   const fresh = popular.items;
   const studios = listStudios().slice(0, 3);
   const featured = fresh[0];
-  const genres = ["Afrobeats", "Amapiano", "Highlife", "Asakaa Drill", "Hiplife", "Gospel", "Afro House", "Afro Soul", "Azonto", "Alté", "Afro-fusion", "Bongo"];
+  const genres = ["Afrobeats", "Amapiano", "Highlife", "Asakaa Drill", "Hiplife", "Gospel", "Afro House", "Afro Soul", "Azonto", "Alté", "Afro-fusion", "Bongo Flava"];
   return (
     <div className="page stack xl">
       <section className="hero-stage fade-up">

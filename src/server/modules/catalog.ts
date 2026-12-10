@@ -11,6 +11,7 @@ import { decodeWav, durationMs, encodeWav, makePreview, peaks } from "../audio/w
 import { decodeToWav, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
 import fs from "node:fs";
 import { keyPath } from "../storage.ts";
+import { canonicalGenre } from "../../lib/genres.ts";
 
 export const TIERS = ["free", "basic", "premium", "unlimited", "exclusive"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -227,7 +228,8 @@ export function ownBeat(actor: Actor | null, beatId: string) {
 
 export const beatInput = z.object({
   title: z.string().trim().min(2).max(120),
-  genre: z.string().trim().min(2).max(40),
+  // Must be one of the listed genres; stored in the list's spelling.
+  genre: z.string().trim().min(2).max(40).transform((g, ctx) => canonicalGenre(g) ?? (ctx.addIssue({ code: "custom", message: "Choose a genre from the list" }), z.NEVER)),
   mood: z.string().trim().max(40).default(""),
   bpm: z.coerce.number().int().min(40).max(220),
   key: z.string().trim().min(2).max(20),
@@ -251,7 +253,10 @@ export function createBeat(actorIn: Actor | null, input: unknown) {
 export function updateBeat(actor: Actor | null, id: string, input: unknown) {
   const { beat } = ownBeat(actor, id);
   if (["exclusive_sold", "taken_down"].includes(beat.status)) throw conflict("This listing is locked");
-  const d = beatInput.partial().parse(input);
+  // A beat saved before the genre list existed may keep its old genre unchanged.
+  const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const keepGenre = typeof raw.genre === "string" && raw.genre === beat.genre;
+  const d = beatInput.partial().parse(keepGenre ? { ...raw, genre: undefined } : raw);
   run(
     `UPDATE beats SET title=COALESCE(?,title), genre=COALESCE(?,genre), mood=COALESCE(?,mood), bpm=COALESCE(?,bpm),
      musical_key=COALESCE(?,musical_key), description=COALESCE(?,description) WHERE id=?`,
