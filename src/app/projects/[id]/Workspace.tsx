@@ -61,7 +61,7 @@ export function Workspace({ initial, paymentsOpen = true }: { initial: Project; 
   const payBalance = () => run(async () => {
     const { orderId } = await api<{ orderId: string }>(`/api/v1/projects/${p.id}/pay`, { method: "POST" });
     const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId, idempotencyKey: crypto.randomUUID() } });
-    router.push(c.checkoutUrl);
+    (c.checkoutUrl.startsWith("http") ? window.location.assign(c.checkoutUrl) : router.push(c.checkoutUrl));
   });
   const download = (assetId: string) => run(async () => { const { url } = await api<{ url: string }>(`/api/v1/projects/${p.id}/download/${assetId}`); window.location.href = url; await refresh(); });
 

@@ -56,7 +56,7 @@ export function OrderView({ initial }: { initial: any }) {
         </div>
         {lastFailed && o.status === "pending" && (
           <div style={{ padding: "0 28px 24px" }}>
-            <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: o.id, idempotencyKey: crypto.randomUUID() } }); router.push(c.checkoutUrl); })}>Try payment again</button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: o.id, idempotencyKey: crypto.randomUUID() } }); (c.checkoutUrl.startsWith("http") ? window.location.assign(c.checkoutUrl) : router.push(c.checkoutUrl)); })}>Try payment again</button>
           </div>
         )}
       </div>

@@ -766,3 +766,135 @@ test("Production without a real provider: every money path is closed; free licen
     delete env.SANDBOX_PAYMENTS;
   }
 });
+
+test("Paystack: seller payout account, split checkout, confirmation counted once, signed webhooks, refunds", async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const secret = "sk_test_fake_for_tests_only";
+  env.PAYSTACK_SECRET_KEY = secret;
+  const realFetch = globalThis.fetch;
+  const txns = new Map<string, { id: number; status: string; amount: number }>();
+  const refunds: { id: number; amount: number; status: string; currency: string; ref: string }[] = [];
+  let initBody: any = null;
+  let nextId = 1000;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = new URL(String(input));
+    assert.equal(url.host, "api.paystack.co");
+    assert.equal(init?.headers?.authorization, `Bearer ${secret}`);
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    const ok = (data: unknown) => new Response(JSON.stringify({ status: true, message: "ok", data }), { status: 200 });
+    const p = url.pathname;
+    if (p === "/bank") return ok([{ code: "MTN", name: "MTN", type: "mobile_money" }, { code: "040100", name: "GCB Bank Limited", type: "ghipss" }]);
+    if (p === "/bank/resolve") return ok({ account_name: "KOFI MENSAH", account_number: url.searchParams.get("account_number") });
+    if (p === "/subaccount") return ok({ subaccount_code: "ACCT_test123", account_name: "KOFI MENSAH" });
+    if (p === "/transaction/initialize") {
+      initBody = body;
+      txns.set(body.reference, { id: nextId++, status: "ongoing", amount: body.amount });
+      return ok({ authorization_url: `https://checkout.paystack.com/${body.reference}`, access_code: "x", reference: body.reference });
+    }
+    if (p.startsWith("/transaction/verify/")) {
+      const ref = decodeURIComponent(p.split("/").pop()!);
+      const t = txns.get(ref)!;
+      return ok({ id: t.id, status: t.status, reference: ref, amount: t.amount, currency: "GHS", channel: "mobile_money", fees: 195 });
+    }
+    if (p === "/refund" && init?.method === "POST") {
+      const r = { id: nextId++, amount: body.amount, status: "processed", currency: "GHS", ref: body.transaction };
+      refunds.push(r);
+      return ok(r);
+    }
+    if (p === "/refund") {
+      const t = [...txns.entries()].find(([, v]) => String(v.id) === url.searchParams.get("transaction"))!;
+      return ok(refunds.filter((r) => r.ref === t[0]));
+    }
+    throw new Error(`unexpected Paystack call ${init?.method ?? "GET"} ${p}`);
+  }) as typeof fetch;
+  const sign = (body: string) => crypto.createHmac("sha512", secret).update(body).digest("hex");
+  const hook = (event: unknown) => { const b = JSON.stringify(event); return billing.handlePaystackWebhook(b, sign(b)); };
+
+  try {
+    const payouts = await import("../src/server/modules/payouts.ts");
+    const certs = await import("../src/server/modules/certificates.ts");
+    const id = catalog.createBeat(producer, { title: "Paystack Beat", genre: "Afrobeats", bpm: 104, key: "F minor" }).id;
+    catalog.attachBeatAudio(producer, id, "master", { name: "p.wav", type: "audio/wav", data: wav() });
+    catalog.setLicenses(producer, id, [{ tier: "basic", enabled: true, price: 200 }]);
+    await drain();
+    catalog.setBeatStatus(producer, id, "publish", true);
+    const basic = one("SELECT id FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", id).id;
+    const buyer = mk("paystack-buyer@test.dev", ["artist"]);
+    const admin = mk("paystack-admin@test.dev", ["admin"]);
+
+    // No payout account yet: nobody can pay this producer.
+    assert.throws(() => billing.createBeatOrder(buyer, { licenseVersionId: basic, acceptTerms: true }), (e: any) => e.code === "payee_not_ready");
+    // Only the producer can set it, and the name on the wallet is checked with Paystack.
+    await assert.rejects(payouts.savePayoutAccount(buyer, { kind: "user", id: producer.id }, { bankCode: "MTN", accountNumber: "0551234987" }));
+    const acct = await payouts.savePayoutAccount(producer, { kind: "user", id: producer.id }, { bankCode: "MTN", accountNumber: "055 123 4987" });
+    assert.equal(acct.accountName, "KOFI MENSAH");
+    assert.equal(acct.last4, "4987");
+    assert.equal(acct.bankName, "MTN MoMo");
+
+    // Checkout: split to the producer's subaccount, SoundzRoot keeps 12%, Paystack's fee comes from the seller's share.
+    const { orderId } = billing.createBeatOrder(buyer, { licenseVersionId: basic, acceptTerms: true });
+    const s = billing.startCheckout(buyer, { orderId, idempotencyKey: crypto.randomUUID() });
+    assert.equal(s.checkoutUrl, null);
+    assert.match(s.providerRef, /^szr-[0-9a-f]{24}$/);
+    const url = await billing.paystackCheckoutUrl(s.providerRef);
+    assert.ok(url.startsWith("https://checkout.paystack.com/"));
+    assert.equal(await billing.paystackCheckoutUrl(s.providerRef), url, "reused, not initialised twice");
+    assert.equal(initBody.amount, 20000);
+    assert.equal(initBody.currency, "GHS");
+    assert.equal(initBody.subaccount, "ACCT_test123");
+    assert.equal(initBody.transaction_charge, 2400);
+    assert.equal(initBody.bearer, "subaccount");
+    assert.deepEqual(initBody.channels, ["mobile_money", "card"]);
+    assert.ok(initBody.callback_url.endsWith(`/orders/${orderId}`));
+
+    // Still waiting on the buyer's phone: nothing changes.
+    await billing.confirmPaystackPayment(s.providerRef);
+    assert.equal(billing.getOrder(buyer, orderId).status, "processing");
+
+    // Paid: the buyer's return and the webhook both report it; it is fulfilled once.
+    const t = txns.get(s.providerRef)!;
+    t.status = "success";
+    await billing.confirmPaystackPayment(s.providerRef);
+    const charge = { event: "charge.success", data: { id: t.id, reference: s.providerRef, amount: 20000, currency: "GHS", channel: "mobile_money", fees: 195 } };
+    assert.deepEqual(await hook(charge), { duplicate: true });
+    const o = billing.getOrder(buyer, orderId);
+    assert.equal(o.status, "paid");
+    assert.ok(o.items[0].entitlement && o.items[0].certificate);
+    assert.equal(one("SELECT COUNT(*) n FROM ledger_entries WHERE order_id=? AND entry_type='collected'", orderId).n, 1);
+    assert.equal(one("SELECT amount_minor v FROM ledger_entries WHERE order_id=? AND entry_type='seller_payable'", orderId).v, 20000 - 2400 - 195);
+
+    // Forged webhooks are rejected.
+    await assert.rejects(billing.handlePaystackWebhook(JSON.stringify(charge), "0".repeat(128)), (e: any) => e.status === 401);
+
+    // Manual payouts don't exist with Paystack: the split already paid the producer.
+    assert.throws(() => billing.requestPayout(producer), (e: any) => e.status === 409);
+
+    // Admin refund goes through Paystack; the later refund.processed webhook doesn't count it twice.
+    await billing.refundOrderWithProvider(admin, orderId);
+    assert.equal(refunds.length, 1);
+    assert.equal(refunds[0].amount, 20000);
+    await hook({ event: "refund.processed", data: { transaction_reference: s.providerRef, amount: 20000, currency: "GHS" } });
+    const after = billing.getOrder(buyer, orderId);
+    assert.equal(after.status, "refunded");
+    assert.equal(one("SELECT refunded_minor v FROM orders WHERE id=?", orderId).v, 20000);
+    assert.equal(after.items[0].entitlement, null);
+    assert.equal(certs.verifyCertificate(o.items[0].certificate!.number).status, "revoked");
+
+    // A partial refund made in the Paystack dashboard is picked up from the webhook; the license stays.
+    const o2 = billing.createBeatOrder(buyer, { licenseVersionId: basic, acceptTerms: true }).orderId;
+    const s2 = billing.startCheckout(buyer, { orderId: o2, idempotencyKey: crypto.randomUUID() });
+    await billing.paystackCheckoutUrl(s2.providerRef);
+    const t2 = txns.get(s2.providerRef)!;
+    t2.status = "success";
+    await hook({ event: "charge.success", data: { id: t2.id, reference: s2.providerRef, amount: 20000, currency: "GHS", fees: 195 } });
+    refunds.push({ id: 9999, amount: 5000, status: "processed", currency: "GHS", ref: s2.providerRef });
+    await hook({ event: "refund.processed", data: { transaction_reference: s2.providerRef } });
+    await hook({ event: "refund.processed", data: { transaction_reference: s2.providerRef } });
+    assert.equal(billing.getOrder(buyer, o2).status, "partially_refunded");
+    assert.equal(one("SELECT refunded_minor v FROM orders WHERE id=?", o2).v, 5000);
+    assert.ok(billing.getOrder(buyer, o2).items[0].entitlement);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.PAYSTACK_SECRET_KEY;
+  }
+});

@@ -7,12 +7,13 @@ import { api, computePeaks, money, StatusBadge, Tabs, uploadWithProgress, useAsy
 import { Waveform } from "@/components/visuals";
 import { TierCard, type TierRow } from "./LicenseEditor";
 import { CoverArtField } from "./CoverArtField";
+import { PayoutAccountForm } from "@/components/PayoutAccountForm";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
 type Tab = "catalog" | "upload" | "licenses" | "offers" | "sales" | "payouts" | "profile";
 type Template = { tier: string; enabled: boolean; priceMinor: number; priceMode: "fixed" | "offer"; terms: TierRow["terms"]; custom: boolean };
 
-export function ProducerDashboard({ paymentsOpen = true }: { paymentsOpen?: boolean }) {
+export function ProducerDashboard({ paymentsOpen = true, paystackOn = false }: { paymentsOpen?: boolean; paystackOn?: boolean }) {
   const [tab, setTab] = useState<Tab>("catalog");
   const [data, setData] = useState<Catalog | null>(null);
   const [sales, setSales] = useState<{ rows: any[]; payouts: any[] } | null>(null);
@@ -45,7 +46,9 @@ export function ProducerDashboard({ paymentsOpen = true }: { paymentsOpen?: bool
         <div className="card stat"><div className="label-sm">Published</div><div className="value">{data.stats.published}</div></div>
         <div className="card stat"><div className="label-sm">Sales</div><div className="value">{data.stats.sales}</div></div>
         <div className="card stat"><div className="label-sm">Net earnings</div><div className="value gold">{money(data.stats.netMinor)}</div><div className="delta muted">after commission & fees</div></div>
-        <div className="card stat"><div className="label-sm">Available to pay out</div><div className="value teal">{money(data.stats.availableMinor)}</div></div>
+        {paystackOn
+          ? <div className="card stat"><div className="label-sm">Payouts</div><div className="value teal" style={{ fontSize: "1.3rem" }}>Automatic</div><div className="delta muted">each sale, to your account</div></div>
+          : <div className="card stat"><div className="label-sm">Available to pay out</div><div className="value teal">{money(data.stats.availableMinor)}</div></div>}
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licenses" }, { value: "offers", label: pendingOffers ? `Offers (${pendingOffers})` : "Offers" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
       {tab === "catalog" && <CatalogTable beats={data.beats} reload={load} onEdit={(id) => { setEditing(id); setTab("upload"); }} />}
@@ -53,7 +56,7 @@ export function ProducerDashboard({ paymentsOpen = true }: { paymentsOpen?: bool
       {tab === "licenses" && <LicenseDefaults reload={load} />}
       {tab === "offers" && <OffersInbox onChange={loadOffers} />}
       {tab === "sales" && sales && <Sales rows={sales.rows} />}
-      {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} paymentsOpen={paymentsOpen} />}
+      {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} paymentsOpen={paymentsOpen} paystackOn={paystackOn} />}
       {tab === "profile" && <Profile profile={data.profile} reload={load} />}
     </div>
   );
@@ -270,12 +273,13 @@ function Sales({ rows }: { rows: any[] }) {
   );
 }
 
-function Payouts({ data, payouts, reload, paymentsOpen }: { data: Catalog; payouts: any[]; reload: () => void; paymentsOpen: boolean }) {
+function Payouts({ data, payouts, reload, paymentsOpen, paystackOn }: { data: Catalog; payouts: any[]; reload: () => void; paymentsOpen: boolean; paystackOn: boolean }) {
   const { busy, run } = useAsync();
   return (
     <div className="grid cols-2" style={{ alignItems: "start" }}>
       <div className="card stack">
-        <h3>Withdraw to Mobile Money</h3>
+        <h3>{paystackOn ? "Where you get paid" : "Withdraw to Mobile Money"}</h3>
+        {paystackOn ? <PayoutAccountForm /> : <>
         <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }} className="teal">{money(data.stats.availableMinor)}</div>
         {!paymentsOpen ? (
           <div className="notice info">Payouts to Mobile Money open together with online payments, coming soon.</div>
@@ -288,12 +292,26 @@ function Payouts({ data, payouts, reload, paymentsOpen }: { data: Catalog; payou
           <button className="btn btn-primary" disabled={busy || data.stats.availableMinor < 1000} onClick={() => run(async () => { await api("/api/v1/producer/payouts", { method: "POST", json: { action: "request" } }); await reload(); }, "Payout sent")}>Request payout</button>
         )}
         <span className="xs muted">Minimum GHS 10. Funds are held and settled by the licensed payment provider — SoundzRoot never holds your money directly.</span>
+        </>}
       </div>
+      {paystackOn ? (
+        <div className="card stack">
+          <h3>How payouts work</h3>
+          <div className="small text-2">When someone buys a license, Paystack splits the payment straight away:</div>
+          <ul className="small text-2" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
+            <li>SoundzRoot keeps a 12% commission.</li>
+            <li>Paystack&apos;s processing fee (about 1.95%) comes out of your share.</li>
+            <li>The rest is settled to your account, usually the next working day.</li>
+          </ul>
+          <div className="small text-2">Every sale and what you earned from it is in the Sales tab. Refunds are taken back from your share.</div>
+        </div>
+      ) : (
       <div className="card stack">
         <h3>Payout history</h3>
         {payouts.length === 0 && <div className="muted small">No payouts yet.</div>}
         {payouts.map((p) => <div key={p.id} className="row between"><span>{new Date(p.created_at).toLocaleDateString()}</span><b>{money(p.amount_minor)}</b><StatusBadge status={p.status} /></div>)}
       </div>
+      )}
     </div>
   );
 }

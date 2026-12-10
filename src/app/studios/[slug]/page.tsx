@@ -6,6 +6,7 @@ import { IconPin } from "@/components/icons";
 import { money } from "@/lib/format";
 import { BookingWidget } from "./BookingWidget";
 import { paymentsOpen } from "@/server/modules/billing";
+import { payeeReady } from "@/server/modules/payouts";
 import { Gallery } from "./Gallery";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -59,7 +60,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
           </div>
           <div className="card flat stack"><h3>Cancellation policy</h3><p className="text-2 small">{s.cancellationPolicy}</p></div>
         </div>
-        <BookingWidget studio={s} signedIn={!!actor} paymentsOpen={paymentsOpen()} />
+        <BookingWidget studio={s} signedIn={!!actor} paymentsOpen={paymentsOpen() && payeeReady({ studioId: s.id })} />
       </div>
     </div>
   );

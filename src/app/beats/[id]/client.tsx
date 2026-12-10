@@ -39,7 +39,7 @@ export function BeatHeroPlayer({ beat }: { beat: Beat }) {
 
 const lim = (n: number | null) => (n === null ? "Unlimited" : n === 0 ? "None" : n.toLocaleString());
 
-export function LicensePicker({ beat, signedIn, paymentsOpen = true }: { beat: Beat; signedIn: boolean; paymentsOpen?: boolean }) {
+export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady = true }: { beat: Beat; signedIn: boolean; paymentsOpen?: boolean; sellerReady?: boolean }) {
   const router = useRouter();
   const paid = beat.licenses.filter((l) => l.priceMinor > 0);
   const [sel, setSel] = useState<string | null>((paid[1] ?? paid[0] ?? beat.licenses[0])?.id ?? null);
@@ -60,7 +60,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true }: { beat: B
     const o = await api<{ orderId: string; free: boolean }>("/api/v1/orders", { method: "POST", json: { licenseVersionId: sel, acceptTerms: accept } });
     if (o.free) { router.push(`/orders/${o.orderId}`); return; }
     const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: o.orderId, idempotencyKey: crypto.randomUUID(), method: "momo" } });
-    router.push(c.checkoutUrl);
+    (c.checkoutUrl.startsWith("http") ? window.location.assign(c.checkoutUrl) : router.push(c.checkoutUrl));
   });
 
   return (
@@ -109,7 +109,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true }: { beat: B
             <p className="xs muted" style={{ marginTop: 12 }}>Credit required on all tiers: {chosen.terms.creditRequired}. A license grants usage rights — it is not an assignment of copyright.</p>
           </div>
           {chosen.priceMode === "offer" ? (
-            <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} paymentsOpen={paymentsOpen} />
+            <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} paymentsOpen={paymentsOpen && sellerReady} />
           ) : (
           <div className="card stack license-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
             <div className="eyebrow">Your selection</div>
@@ -118,6 +118,8 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true }: { beat: B
             <div className="muted small">Pay with Mobile Money (MTN, Telecel, AirtelTigo) or card. License PDF and downloads unlock as soon as the payment is verified.</div>
             {available && chosen.priceMinor > 0 && !paymentsOpen ? (
               <div className="notice info">Online payments are coming soon. Preview this beat now, and check back shortly to license it.</div>
+            ) : available && chosen.priceMinor > 0 && !sellerReady ? (
+              <div className="notice info">{beat.isOwner ? "Add where you get paid (Producer studio → Payouts) so buyers can license this beat." : "This producer is finishing their payment setup. Check back soon to license this beat."}</div>
             ) : available ? (
               <>
                 <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I have read and accept the {chosen.name} terms (version {chosen.version}).</label>
@@ -169,7 +171,7 @@ function OfferPanel({ beat, license, signedIn, available, paymentsOpen = true }:
   const buy = () => run(async () => {
     const o = await api<{ orderId: string }>("/api/v1/orders", { method: "POST", json: { licenseVersionId: license.id, acceptTerms: accept, offerId: offer!.id } });
     const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: o.orderId, idempotencyKey: crypto.randomUUID(), method: "momo" } });
-    router.push(c.checkoutUrl);
+    (c.checkoutUrl.startsWith("http") ? window.location.assign(c.checkoutUrl) : router.push(c.checkoutUrl));
   });
 
   return (

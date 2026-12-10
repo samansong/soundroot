@@ -1,4 +1,8 @@
 import { route } from "@/server/api";
-import { startCheckout } from "@/server/modules/billing";
+import { paystackCheckoutUrl, startCheckout } from "@/server/modules/billing";
 
-export const POST = route(async ({ actor, json }) => startCheckout(actor, await json()), { limit: 30 });
+// Returns where to send the buyer: Paystack's hosted checkout, or the sandbox page in development.
+export const POST = route(async ({ actor, json }) => {
+  const r = startCheckout(actor, await json());
+  return { providerRef: r.providerRef, checkoutUrl: r.checkoutUrl ?? (await paystackCheckoutUrl(r.providerRef)) };
+}, { limit: 30 });

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconDownload, IconPlus } from "@/components/icons";
 import { api, Avatar, Modal, money, StatusBadge, Tabs, useAsync, useToast } from "@/components/ui";
 import { StudioPhotos } from "./StudioPhotos";
+import { PayoutAccountForm } from "@/components/PayoutAccountForm";
 
 type TabKey = "overview" | "calendar" | "clients" | "projects" | "payments" | "team" | "settings";
 interface Props { studios: { id: string; name: string; role: string }[]; studioId: string; role: string; canFinance: boolean; initialTab?: string; me: string }
@@ -57,7 +58,7 @@ export function StudioWorkspace({ studios, studioId, role, canFinance, initialTa
       {tab === "calendar" && <Calendar studioId={studioId} open={setBookingId} />}
       {tab === "clients" && <Clients studioId={studioId} canFinance={canFinance} />}
       {tab === "projects" && <Projects studioId={studioId} manager={manager} />}
-      {tab === "payments" && <Payments studioId={studioId} services={s.services} />}
+      {tab === "payments" && <Payments studioId={studioId} services={s.services} isOwner={role === "owner"} />}
       {tab === "team" && <Team studioId={studioId} isOwner={role === "owner"} me={me} />}
       {tab === "settings" && <Settings studio={s} studioId={studioId} reload={load} />}
 
@@ -389,7 +390,7 @@ function Projects({ studioId, manager }: { studioId: string; manager: boolean })
   );
 }
 
-function Payments({ studioId, services }: { studioId: string; services: any[] }) {
+function Payments({ studioId, services, isOwner }: { studioId: string; services: any[]; isOwner: boolean }) {
   const [range, setRange] = useState(() => { const t = today(); const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 30); return { from: d.toISOString().slice(0, 10), to: t, serviceId: "" }; });
   const [r, setR] = useState<any>(null);
   const [exp, setExp] = useState({ description: "", amountMajor: "", spentOn: today() });
@@ -399,6 +400,12 @@ function Payments({ studioId, services }: { studioId: string; services: any[] })
   useEffect(() => { void load(); }, [load]);
   return (
     <div className="stack lg">
+      {isOwner && (
+        <div className="card stack" style={{ maxWidth: 560 }}>
+          <h3>Where the studio gets paid</h3>
+          <PayoutAccountForm studioId={studioId} who="the studio" />
+        </div>
+      )}
       <div className="row wrap">
         <label className="label">From<input className="input" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
         <label className="label">To<input className="input" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>

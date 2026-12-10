@@ -34,7 +34,7 @@ export function BookingWidget({ studio, signedIn, paymentsOpen = true }: { studi
     if (!signedIn) { router.push(`/login?next=/studios/${studio.slug}`); return; }
     const r = await api<{ orderId: string }>("/api/v1/bookings", { method: "POST", json: { studioId: studio.id, serviceId, roomId: roomId || slot!.roomIds[0], startsAt: slot!.startsAt, engineerId: engineerId || null, notes } });
     const c = await api<{ checkoutUrl: string }>("/api/v1/payments/checkout", { method: "POST", json: { orderId: r.orderId, idempotencyKey: crypto.randomUUID() } });
-    router.push(c.checkoutUrl);
+    (c.checkoutUrl.startsWith("http") ? window.location.assign(c.checkoutUrl) : router.push(c.checkoutUrl));
   });
 
   const deposit = svc ? Math.round((svc.rate_minor * studio.depositPct) / 100) : 0;

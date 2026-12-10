@@ -41,6 +41,7 @@ function migrate(conn: DatabaseSync) {
   addColumn("license_versions", "price_mode", "TEXT NOT NULL DEFAULT 'fixed'");
   addColumn("license_templates", "price_mode", "TEXT NOT NULL DEFAULT 'fixed'");
   addColumn("users", "avatar_asset_id", "TEXT REFERENCES assets(id)");
+  addColumn("payments", "checkout_url", "TEXT");
 }
 
 // Rows are loosely typed at the SQL boundary; services shape them into typed DTOs.

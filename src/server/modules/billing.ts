@@ -13,17 +13,20 @@ import { signUrl } from "../storage.ts";
 import { registerJob, registerSweep, enqueue } from "../queue.ts";
 import { COPYRIGHT_NOTICE, type LicenseTerms } from "./catalog.ts";
 import { certificateFor, issueCertificate } from "./certificates.ts";
+import { assertPayee, payeeForOrder, payoutAccountFor } from "./payouts.ts";
+import * as paystack from "../payments/paystack.ts";
 
 const ORDER_TTL_MIN = 20;
-const PROVIDER = "sandboxpay";
+// Paystack when its key is configured; otherwise the built-in sandbox (development and tests only).
+const provider = () => (paystack.paystackEnabled() ? "paystack" : "sandboxpay");
 const webhookSecret = () => process.env.PAYMENT_WEBHOOK_SECRET || "dev-webhook-secret-change-me";
 const ref = (p: string) => `${p}_${crypto.randomBytes(9).toString("base64url")}`;
 const orderRef = () => `SR-${new Date().getFullYear()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
 // ---------------- Payments switch
-// The only provider wired up is the sandbox, whose checkout page lets anyone mark a payment as paid. So in production,
-// money actions stay closed until a real provider is connected. SANDBOX_PAYMENTS=1 opens them (staging/demo only).
-export const paymentsOpen = () => process.env.NODE_ENV !== "production" || process.env.SANDBOX_PAYMENTS === "1";
+// Open when Paystack is configured. Without it the only provider is the sandbox, whose checkout page lets anyone mark a
+// payment as paid, so production stays closed. SANDBOX_PAYMENTS=1 opens the sandbox (staging/demo only).
+export const paymentsOpen = () => paystack.paystackEnabled() || process.env.NODE_ENV !== "production" || process.env.SANDBOX_PAYMENTS === "1";
 export const PAYMENTS_CLOSED_MESSAGE = "Online payments are coming soon. Nothing has been charged.";
 export function assertPaymentsOpen() {
   if (!paymentsOpen()) throw new AppError(503, "payments_unavailable", PAYMENTS_CLOSED_MESSAGE);
@@ -49,7 +52,7 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
       offer = acceptedOfferForCheckout(offerId, actor.id, lic.id);
       price = offer.accepted_minor;
     } else if (offerId) throw badRequest("This license has a fixed price");
-    if (price > 0) assertPaymentsOpen();
+    if (price > 0) { assertPaymentsOpen(); assertPayee({ kind: "user", id: beat.seller_id }); }
 
     const orderId = uuid();
     const expires = addMinutes(new Date(), ORDER_TTL_MIN);
@@ -90,6 +93,7 @@ export function createProjectOrder(actorIn: Actor | null, projectId: string) {
   const due = p.price_minor - p.paid_minor;
   if (due <= 0) throw badRequest("Nothing to pay — this project is settled");
   assertPaymentsOpen();
+  assertPayee({ kind: "studio", id: p.studio_id });
   const studio = one("SELECT owner_user_id, name FROM studios WHERE id=?", p.studio_id)!;
   const existing = one("SELECT id FROM orders WHERE project_id=? AND buyer_id=? AND status='pending' AND total_minor=?", projectId, actor.id, due);
   if (existing) return { orderId: existing.id as string };
@@ -102,6 +106,7 @@ export function createProjectOrder(actorIn: Actor | null, projectId: string) {
 /** Called by booking module inside its transaction. */
 export function createBookingOrderTx(buyerId: string, bookingId: string, amountMinor: number, description: string, sellerUserId: string, holdExpires: string) {
   assertPaymentsOpen(); // throws inside the booking transaction, so no hold is left behind
+  assertPayee({ kind: "studio", id: one("SELECT studio_id FROM bookings WHERE id=?", bookingId)!.studio_id });
   const orderId = uuid();
   insert("orders", { id: orderId, reference: orderRef(), buyer_id: buyerId, kind: "booking", status: "pending", total_minor: amountMinor, currency: "GHS", booking_id: bookingId, expires_at: holdExpires, created_at: now() });
   insert("order_items", { id: uuid(), order_id: orderId, seller_user_id: sellerUserId, description, price_minor: amountMinor });
@@ -159,18 +164,127 @@ export function startCheckout(actorIn: Actor | null, input: unknown) {
   assertPaymentsOpen();
   const { orderId, idempotencyKey, method } = z.object({ orderId: z.string().uuid(), idempotencyKey: z.string().min(8).max(80), method: z.enum(["momo", "card"]).default("momo") }).parse(input);
   const prior = one("SELECT * FROM payments WHERE idempotency_key=?", `${actor.id}:${idempotencyKey}`);
-  if (prior) return { providerRef: prior.provider_ref, checkoutUrl: `/pay/${prior.provider_ref}` };
+  if (prior) return { providerRef: prior.provider_ref as string, checkoutUrl: prior.provider === "paystack" ? null : `/pay/${prior.provider_ref}` };
   const o = one("SELECT * FROM orders WHERE id=?", orderId);
   if (!o || o.buyer_id !== actor.id) throw notFound("Order not found");
   if (o.status !== "pending") throw conflict(`Order is ${o.status}`);
   if (o.expires_at && o.expires_at < now()) throw conflict("This checkout expired — start again", "order_expired");
-  const providerRef = ref("sp");
+  const prov = provider();
+  // Paystack references allow only letters, digits, "-", "." and "=".
+  const providerRef = prov === "paystack" ? `szr-${crypto.randomBytes(12).toString("hex")}` : ref("sp");
   insert("payments", {
-    id: uuid(), order_id: orderId, provider: PROVIDER, provider_ref: providerRef, idempotency_key: `${actor.id}:${idempotencyKey}`,
+    id: uuid(), order_id: orderId, provider: prov, provider_ref: providerRef, idempotency_key: `${actor.id}:${idempotencyKey}`,
     amount_minor: o.total_minor, currency: o.currency, method, status: "pending", created_at: now(), updated_at: now(),
   });
   run("UPDATE orders SET status='processing' WHERE id=? AND status='pending'", orderId);
-  return { providerRef, checkoutUrl: `/pay/${providerRef}` };
+  return { providerRef, checkoutUrl: prov === "paystack" ? null : `/pay/${providerRef}` };
+}
+
+const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+
+/** The commission SoundzRoot keeps from an order: 12% on beats, 7% on platform bookings, nothing on project balances. */
+function commissionFor(order: any) {
+  return bps(order.total_minor, order.kind === "beat" ? BEAT_COMMISSION_BPS : order.kind === "booking" ? BOOKING_COMMISSION_BPS : 0);
+}
+
+/** Starts (or reuses) the Paystack checkout for a payment and returns the page to send the buyer to. */
+export async function paystackCheckoutUrl(providerRef: string) {
+  const p = one("SELECT * FROM payments WHERE provider_ref=? AND provider='paystack'", providerRef);
+  if (!p) throw notFound("Payment session not found");
+  if (p.checkout_url) return p.checkout_url as string;
+  const o = one("SELECT * FROM orders WHERE id=?", p.order_id)!;
+  const payee = payoutAccountFor(payeeForOrder(o));
+  if (!payee) throw conflict("The seller hasn't set up where to receive payments yet", "payee_not_ready");
+  const buyer = one("SELECT email FROM users WHERE id=?", o.buyer_id)!;
+  const url = await paystack.initializeTransaction({
+    // Local demo accounts use *.test addresses, which Paystack rejects; never in production.
+    email: process.env.NODE_ENV !== "production" && /\.test$/i.test(buyer.email) ? `demo-${buyer.email.split("@")[0].replace(/[^a-z0-9.]/gi, "")}@soundzroot.com` : buyer.email, amountMinor: p.amount_minor, currency: p.currency, reference: providerRef,
+    callbackUrl: `${appUrl()}/orders/${o.id}`, subaccount: payee.subaccountCode, platformChargeMinor: commissionFor(o),
+    metadata: { orderId: o.id, orderReference: o.reference, kind: o.kind },
+  });
+  run("UPDATE payments SET checkout_url=?, updated_at=? WHERE id=?", url, now(), p.id);
+  return url;
+}
+
+/** Asks Paystack for a payment's outcome (used when the buyer returns, since webhooks can lag). Safe to repeat. */
+export async function confirmPaystackPayment(providerRef: string) {
+  const p = one("SELECT status FROM payments WHERE provider_ref=? AND provider='paystack'", providerRef);
+  if (!p || p.status !== "pending") return;
+  const t = await paystack.verifyTransaction(providerRef);
+  if (t.status === "success") {
+    applyPaymentEvent({ id: `paystack:${t.id}:success`, type: "charge.succeeded", data: { reference: t.reference, amount: t.amount, currency: t.currency, channel: t.channel, fee: t.fees ?? 0 } }, JSON.stringify(t));
+  } else if (t.status === "failed") {
+    applyPaymentEvent({ id: `paystack:${t.id}:failed`, type: "charge.failed", data: { reference: t.reference, amount: t.amount, currency: t.currency } }, JSON.stringify(t));
+  }
+}
+
+const lastCheck = new Map<string, number>();
+/** Checks an order's pending Paystack payment at most every 5 seconds. Returns true if anything changed. */
+export async function confirmPendingPaystack(orderId: string) {
+  const p = one("SELECT provider_ref FROM payments WHERE order_id=? AND provider='paystack' AND status='pending' AND checkout_url IS NOT NULL ORDER BY created_at DESC LIMIT 1", orderId);
+  if (!p || Date.now() - (lastCheck.get(p.provider_ref) ?? 0) < 5000) return false;
+  lastCheck.set(p.provider_ref, Date.now());
+  try { await confirmPaystackPayment(p.provider_ref); } catch { return false; }
+  return one("SELECT status FROM payments WHERE provider_ref=?", p.provider_ref)!.status !== "pending";
+}
+
+/** Paystack webhook: signature checked, then mapped onto the same event handling as every other provider. */
+export async function handlePaystackWebhook(rawBody: string, signature: string | null) {
+  if (!paystack.verifyPaystackSignature(rawBody, signature)) throw new AppError(401, "bad_signature", "Invalid webhook signature");
+  const e = JSON.parse(rawBody) as { event: string; data: any };
+  const d = e.data ?? {};
+  switch (e.event) {
+    case "charge.success":
+      // Same id as confirmPaystackPayment, so whichever arrives second is a no-op.
+      return applyPaymentEvent({ id: `paystack:${d.id}:success`, type: "charge.succeeded", data: { reference: d.reference, amount: Number(d.amount), currency: d.currency, channel: d.channel, fee: Number(d.fees ?? 0) } }, rawBody);
+    case "charge.dispute.create": {
+      const reference = d.transaction?.reference ?? d.transaction_reference;
+      const p = reference && one("SELECT amount_minor, currency FROM payments WHERE provider_ref=?", reference);
+      if (!p) return { ignored: true };
+      return applyPaymentEvent({ id: `paystack:dispute:${d.id}`, type: "charge.disputed", data: { reference, amount: p.amount_minor, currency: p.currency } }, rawBody);
+    }
+    case "refund.processed": {
+      const reference = d.transaction_reference ?? d.transaction?.reference;
+      if (reference) await syncPaystackRefunds(reference);
+      return { ok: true };
+    }
+    default:
+      return { ignored: true };
+  }
+}
+
+/** Records every processed Paystack refund for a payment that we haven't recorded yet (incl. ones made in the dashboard). */
+export async function syncPaystackRefunds(reference: string) {
+  const refunds = await paystack.listRefunds(reference);
+  for (const rf of refunds.filter((x) => x.status === "processed")) {
+    applyPaymentEvent({ id: `paystack:refund:${rf.id}`, type: "charge.refunded", data: { reference, amount: Number(rf.amount), currency: rf.currency } }, JSON.stringify(rf));
+  }
+}
+
+/**
+ * Refund an order with the payment provider, then record it. With Paystack the money goes back to the buyer through
+ * Paystack; the ledger entry is keyed by Paystack's refund id so the later refund.processed webhook doesn't double it.
+ */
+export async function refundOrderWithProvider(actorIn: Actor | null, orderId: string, amountMajor?: number, revoke = false) {
+  const actor = requireRole(actorIn, "admin");
+  const o = one("SELECT * FROM orders WHERE id=?", orderId);
+  if (!o || !["paid", "partially_refunded", "disputed"].includes(o.status)) throw conflict("Order is not refundable");
+  const amount = amountMajor ? Math.round(amountMajor * 100) : o.total_minor - o.refunded_minor;
+  if (amount <= 0 || amount > o.total_minor - o.refunded_minor) throw badRequest("Invalid refund amount");
+  const pay = one("SELECT * FROM payments WHERE order_id=? AND status IN ('paid','partially_refunded') ORDER BY created_at DESC LIMIT 1", orderId);
+  let eventKey = `refund:${uuid()}`;
+  if (pay?.provider === "paystack") {
+    const rf = await paystack.createRefund(pay.provider_ref, amount, `SoundzRoot order ${o.reference}`);
+    eventKey = `paystack:refund:${rf.id}`;
+  }
+  tx(() => {
+    refundTx(one("SELECT * FROM orders WHERE id=?", orderId)!, amount, eventKey);
+    const after = one("SELECT refunded_minor, total_minor FROM orders WHERE id=?", orderId)!;
+    if (revoke || after.refunded_minor >= after.total_minor) {
+      run("UPDATE entitlements SET revoked_at=? WHERE revoked_at IS NULL AND order_item_id IN (SELECT id FROM order_items WHERE order_id=?)", now(), orderId);
+    }
+  });
+  audit(actor.id, "order.refund", "order", orderId, { amountMajor, eventKey });
 }
 
 /** Data for the sandbox provider's hosted page. */
@@ -221,14 +335,20 @@ export function handlePaymentWebhook(rawBody: string, signature: string | null) 
   if (!signature || signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
     throw new AppError(401, "bad_signature", "Invalid webhook signature");
   }
-  const event = eventSchema.parse(JSON.parse(rawBody));
+  return applyPaymentEvent(eventSchema.parse(JSON.parse(rawBody)), rawBody);
+}
+
+/** One verified payment event (any provider). Idempotent on event.id. */
+function applyPaymentEvent(event: z.infer<typeof eventSchema>, rawBody: string) {
   return tx(() => {
     const seen = one("SELECT processed_at FROM webhook_events WHERE id=?", event.id);
     if (seen) return { duplicate: true };
     insert("webhook_events", { id: event.id, type: event.type, payload: rawBody, received_at: now() });
     const pay = one("SELECT * FROM payments WHERE provider_ref=?", event.data.reference);
     if (!pay) throw notFound("Unknown payment reference");
-    if (pay.amount_minor !== event.data.amount || pay.currency !== event.data.currency) {
+    // Refund events carry the refunded amount, which may be part of the payment.
+    const amountOk = event.type === "charge.refunded" ? event.data.amount > 0 && event.data.amount <= pay.amount_minor : pay.amount_minor === event.data.amount;
+    if (!amountOk || pay.currency !== event.data.currency) {
       audit(null, "payment.mismatch", "payment", pay.id, event);
       throw badRequest("Amount/currency mismatch — flagged for reconciliation");
     }
@@ -253,10 +373,13 @@ export function handlePaymentWebhook(rawBody: string, signature: string | null) 
         notify(order.buyer_id, "payment", "Payment failed", `Payment for ${order.reference} did not go through. You can retry before the hold expires.`, `/orders/${order.id}`);
       }
     } else if (event.type === "charge.refunded") {
-      // Refunded at the provider (e.g. a chargeback lost): settle the ledger and revoke the licence.
-      if (["paid", "partially_refunded", "disputed"].includes(order.status) && order.refunded_minor < order.total_minor) {
-        refundTx(order, order.total_minor - order.refunded_minor, `provider_refund:${event.id}`);
-        run("UPDATE entitlements SET revoked_at=? WHERE revoked_at IS NULL AND order_item_id IN (SELECT id FROM order_items WHERE order_id=?)", now(), order.id);
+      // Refunded at the provider: settle the ledger; a full refund revokes the license.
+      const remaining = order.total_minor - order.refunded_minor;
+      const fresh = !one("SELECT 1 FROM ledger_entries WHERE event_key=?", event.id);
+      if (fresh && ["paid", "partially_refunded", "disputed"].includes(order.status) && remaining > 0) {
+        const amount = event.id.startsWith("paystack:") ? Math.min(event.data.amount, remaining) : remaining;
+        refundTx(order, amount, event.id.startsWith("paystack:") ? event.id : `provider_refund:${event.id}`);
+        if (amount >= remaining) run("UPDATE entitlements SET revoked_at=? WHERE revoked_at IS NULL AND order_item_id IN (SELECT id FROM order_items WHERE order_id=?)", now(), order.id);
         audit(null, "order.provider_refund", "order", order.id);
         notify(order.buyer_id, "payment", "Payment refunded", `Order ${order.reference} was refunded by the payment provider.`, `/orders/${order.id}`);
       }
@@ -265,7 +388,7 @@ export function handlePaymentWebhook(rawBody: string, signature: string | null) 
       if (["paid", "partially_refunded"].includes(order.status)) {
         run("UPDATE orders SET status='disputed' WHERE id=?", order.id);
         if (!one("SELECT 1 FROM disputes WHERE order_id=? AND status='open'", order.id)) {
-          insert("disputes", { id: uuid(), order_id: order.id, opened_by: order.buyer_id, reason: "Chargeback opened at the payment provider", status: "open", created_at: now() });
+          insert("disputes", { id: uuid(), order_id: order.id, opened_by: order.buyer_id, reason: CHARGEBACK_REASON, status: "open", created_at: now() });
         }
         audit(null, "order.provider_dispute", "order", order.id);
         for (const admin of all("SELECT user_id FROM user_roles WHERE role='admin'")) notify(admin.user_id, "dispute", "Chargeback opened", order.reference, "/admin");
@@ -395,7 +518,8 @@ export function resolveDispute(actorIn: Actor | null, disputeId: string, outcome
   tx(() => {
     const o = one("SELECT * FROM orders WHERE id=?", d.order_id)!;
     if (outcome === "refund") {
-      refundTx(o, o.total_minor - o.refunded_minor, `dispute:${disputeId}`);
+      // With a real provider the money was already returned by resolveDisputeWithProvider; only record any remainder.
+      if (o.total_minor > o.refunded_minor) refundTx(o, o.total_minor - o.refunded_minor, `dispute:${disputeId}`);
       // Access policy: refunded licenses are revoked.
       run("UPDATE entitlements SET revoked_at=? WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id=?)", now(), o.id);
       run("UPDATE disputes SET status='resolved_refund', resolution=? WHERE id=?", note, disputeId);
@@ -406,6 +530,20 @@ export function resolveDispute(actorIn: Actor | null, disputeId: string, outcome
     notify(o.buyer_id, "dispute", "Dispute resolved", note || outcome, `/orders/${o.id}`);
   });
   audit(actor.id, `dispute.${outcome}`, "dispute", disputeId, { note });
+}
+
+export const CHARGEBACK_REASON = "Chargeback opened at the payment provider";
+
+/** Admin decision on a dispute. A refund decision on a buyer's in-app dispute returns the money through Paystack first;
+ *  a chargeback is settled by the card network/Paystack, so it is only recorded here. */
+export async function resolveDisputeWithProvider(actorIn: Actor | null, disputeId: string, outcome: "refund" | "no_action", note: string) {
+  requireRole(actorIn, "admin");
+  const d = one("SELECT * FROM disputes WHERE id=? AND status='open'", disputeId);
+  if (!d) throw notFound("Open dispute not found");
+  if (outcome === "refund" && d.reason !== CHARGEBACK_REASON && one("SELECT 1 FROM payments WHERE order_id=? AND provider='paystack' AND status IN ('paid','partially_refunded')", d.order_id)) {
+    await refundOrderWithProvider(actorIn, d.order_id, undefined, true);
+  }
+  resolveDispute(actorIn, disputeId, outcome, note);
 }
 
 export function refundOrder(actorIn: Actor | null, orderId: string, amountMajor?: number) {
@@ -420,6 +558,7 @@ export function refundOrder(actorIn: Actor | null, orderId: string, amountMajor?
 }
 
 function refundTx(o: any, amount: number, eventKey: string) {
+  if (one("SELECT 1 FROM ledger_entries WHERE event_key=? LIMIT 1", eventKey)) return; // already recorded
   if (amount <= 0 || amount > o.total_minor - o.refunded_minor) throw badRequest("Invalid refund amount");
   const item = one("SELECT * FROM order_items WHERE order_id=? LIMIT 1", o.id)!;
   const account = o.kind === "beat" ? `seller:${item.seller_user_id}` : `studio:${o.kind === "booking" ? one("SELECT studio_id FROM bookings WHERE id=?", o.booking_id)!.studio_id : one("SELECT studio_id FROM projects WHERE id=?", o.project_id)!.studio_id}`;
@@ -456,6 +595,7 @@ export function producerSales(actorIn: Actor | null) {
 export function verifyPayoutIdentity(actorIn: Actor | null) {
   const actor = requireRole(actorIn, "beatmaker");
   assertPaymentsOpen();
+  if (paystack.paystackEnabled()) throw conflict("Payouts are automatic: add your MoMo or bank account and each sale is paid to it.");
   // Production: redirect to the provider's KYC/seller onboarding; here the sandbox approves instantly.
   run("UPDATE producer_profiles SET payout_verified=1 WHERE user_id=?", actor.id);
   audit(actor.id, "payout.kyc_verified", "user", actor.id);
@@ -464,6 +604,7 @@ export function verifyPayoutIdentity(actorIn: Actor | null) {
 export function requestPayout(actorIn: Actor | null) {
   const actor = requireRole(requireVerified(actorIn), "beatmaker");
   assertPaymentsOpen();
+  if (paystack.paystackEnabled()) throw conflict("Payouts are automatic: each sale is paid straight to your payout account.");
   return tx(() => {
     const p = one("SELECT payout_verified FROM producer_profiles WHERE user_id=?", actor.id);
     if (!p?.payout_verified) throw forbidden("Verify your identity with the payment provider before requesting payouts");

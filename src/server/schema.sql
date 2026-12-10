@@ -313,6 +313,24 @@ CREATE TABLE IF NOT EXISTS entitlements (
   created_at TEXT NOT NULL
 );
 
+-- Where a producer's or studio's share of each sale is paid (a Paystack subaccount: MoMo wallet or bank account).
+CREATE TABLE IF NOT EXISTS payout_accounts (
+  id TEXT PRIMARY KEY,
+  owner_kind TEXT NOT NULL CHECK (owner_kind IN ('user','studio')),
+  owner_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  subaccount_code TEXT NOT NULL,
+  bank_code TEXT NOT NULL,
+  bank_name TEXT NOT NULL,
+  account_type TEXT NOT NULL CHECK (account_type IN ('mobile_money','bank')),
+  account_last4 TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  updated_by TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (owner_kind, owner_id, provider)
+);
+
 -- Licence certificates: one per purchased licence, signed, publicly verifiable at /verify/<number>.
 CREATE TABLE IF NOT EXISTS signing_keys (
   kid TEXT PRIMARY KEY,
