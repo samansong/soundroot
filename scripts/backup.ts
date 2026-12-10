@@ -32,6 +32,17 @@ if (fs.existsSync(storage)) {
   console.log(`storage  -> ${tarOut}`);
 }
 
+// License signing key: it never changes, so keep one copy (never pruned). Without it, issued certificates can't be re-checked.
+const keyFile = path.join(path.dirname(dbFile), "keys", "license-signing.pem");
+if (fs.existsSync(keyFile)) {
+  const keyOut = path.join(outDir, "license-signing.pem");
+  if (!fs.existsSync(keyOut) || !fs.readFileSync(keyOut).equals(fs.readFileSync(keyFile))) {
+    fs.copyFileSync(keyFile, keyOut);
+    fs.chmodSync(keyOut, 0o600);
+    console.log(`signing key -> ${keyOut}`);
+  }
+}
+
 const cutoff = Date.now() - keepDays * 86400_000;
 for (const f of fs.readdirSync(outDir)) {
   const p = path.join(outDir, f);
