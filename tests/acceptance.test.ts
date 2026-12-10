@@ -917,7 +917,7 @@ test("Genres: only listed genres are accepted, in the list's spelling; older bea
   // A beat saved before the list keeps its old genre when other details are edited, but can't be set to a new unlisted one.
   run("UPDATE beats SET genre='Legacy Style' WHERE id=?", id);
   catalog.updateBeat(producer, id, { title: "Sunday Service (Live)", genre: "Legacy Style" });
-  assert.deepEqual({ ...one("SELECT title, genre FROM beats WHERE id=?", id) }, { title: "Sunday Service (Live)", genre: "Legacy Style" });
+  assert.deepEqual({ ...one("SELECT title, genre FROM beats WHERE id=?", id)! }, { title: "Sunday Service (Live)", genre: "Legacy Style" });
   assert.throws(() => catalog.updateBeat(producer, id, { genre: "Another Made Up" }), /Choose a genre from the list/);
   catalog.updateBeat(producer, id, { genre: "praise" });
   assert.equal(one("SELECT genre FROM beats WHERE id=?", id).genre, "Praise");
