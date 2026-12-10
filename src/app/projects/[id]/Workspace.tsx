@@ -9,7 +9,7 @@ import { fmtTime, Spectrum, Waveform, type Marker } from "@/components/visuals";
 
 type Project = any;
 
-export function Workspace({ initial }: { initial: Project }) {
+export function Workspace({ initial, paymentsOpen = true }: { initial: Project; paymentsOpen?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [p, setP] = useState<Project>(initial);
@@ -225,7 +225,7 @@ export function Workspace({ initial }: { initial: Project }) {
               <div className="row between small"><span className="muted">Project price</span><span>{money(p.priceMinor)}</span></div>
               <div className="row between small"><span className="muted">Paid (verified)</span><span>{money(p.paidMinor)}</span></div>
               <div className="row between"><b>Balance</b><b className={due > 0 ? "gold" : "teal"}>{money(Math.max(0, due))}</b></div>
-              {p.viewer.role === "artist" && due > 0 && <button className="btn btn-primary" onClick={payBalance} disabled={busy}>Pay balance with MoMo</button>}
+              {p.viewer.role === "artist" && due > 0 && (paymentsOpen ? <button className="btn btn-primary" onClick={payBalance} disabled={busy}>Pay balance with MoMo</button> : <span className="xs muted">Online payment is coming soon. Settle the balance with the studio directly.</span>)}
               {p.viewer.role === "artist" && p.delivery.unlocked && <button className="btn btn-teal" onClick={() => setTab("files")}><IconDownload />Get your files</button>}
             </div>
             <div className="card flat stack small">

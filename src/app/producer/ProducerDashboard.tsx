@@ -12,7 +12,7 @@ type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: 
 type Tab = "catalog" | "upload" | "licenses" | "offers" | "sales" | "payouts" | "profile";
 type Template = { tier: string; enabled: boolean; priceMinor: number; priceMode: "fixed" | "offer"; terms: TierRow["terms"]; custom: boolean };
 
-export function ProducerDashboard() {
+export function ProducerDashboard({ paymentsOpen = true }: { paymentsOpen?: boolean }) {
   const [tab, setTab] = useState<Tab>("catalog");
   const [data, setData] = useState<Catalog | null>(null);
   const [sales, setSales] = useState<{ rows: any[]; payouts: any[] } | null>(null);
@@ -53,7 +53,7 @@ export function ProducerDashboard() {
       {tab === "licenses" && <LicenseDefaults reload={load} />}
       {tab === "offers" && <OffersInbox onChange={loadOffers} />}
       {tab === "sales" && sales && <Sales rows={sales.rows} />}
-      {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} />}
+      {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} paymentsOpen={paymentsOpen} />}
       {tab === "profile" && <Profile profile={data.profile} reload={load} />}
     </div>
   );
@@ -270,14 +270,16 @@ function Sales({ rows }: { rows: any[] }) {
   );
 }
 
-function Payouts({ data, payouts, reload }: { data: Catalog; payouts: any[]; reload: () => void }) {
+function Payouts({ data, payouts, reload, paymentsOpen }: { data: Catalog; payouts: any[]; reload: () => void; paymentsOpen: boolean }) {
   const { busy, run } = useAsync();
   return (
     <div className="grid cols-2" style={{ alignItems: "start" }}>
       <div className="card stack">
         <h3>Withdraw to Mobile Money</h3>
         <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }} className="teal">{money(data.stats.availableMinor)}</div>
-        {!data.profile?.payoutVerified ? (
+        {!paymentsOpen ? (
+          <div className="notice info">Payouts to Mobile Money open together with online payments, coming soon.</div>
+        ) : !data.profile?.payoutVerified ? (
           <>
             <div className="notice warn">Payouts need a one-time identity check with our payment provider.</div>
             <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { await api("/api/v1/producer/payouts", { method: "POST", json: { action: "verify" } }); await reload(); }, "Identity verified")}>Verify identity (sandbox)</button>

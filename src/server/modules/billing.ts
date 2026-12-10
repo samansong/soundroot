@@ -20,6 +20,15 @@ const webhookSecret = () => process.env.PAYMENT_WEBHOOK_SECRET || "dev-webhook-s
 const ref = (p: string) => `${p}_${crypto.randomBytes(9).toString("base64url")}`;
 const orderRef = () => `SR-${new Date().getFullYear()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
+// ---------------- Payments switch
+// The only provider wired up is the sandbox, whose checkout page lets anyone mark a payment as paid. So in production,
+// money actions stay closed until a real provider is connected. SANDBOX_PAYMENTS=1 opens them (staging/demo only).
+export const paymentsOpen = () => process.env.NODE_ENV !== "production" || process.env.SANDBOX_PAYMENTS === "1";
+export const PAYMENTS_CLOSED_MESSAGE = "Online payments are coming soon. Nothing has been charged.";
+export function assertPaymentsOpen() {
+  if (!paymentsOpen()) throw new AppError(503, "payments_unavailable", PAYMENTS_CLOSED_MESSAGE);
+}
+
 // ---------------- Orders
 export function createBeatOrder(actorIn: Actor | null, input: unknown) {
   const actor = requireVerified(actorIn);
@@ -40,6 +49,7 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
       offer = acceptedOfferForCheckout(offerId, actor.id, lic.id);
       price = offer.accepted_minor;
     } else if (offerId) throw badRequest("This license has a fixed price");
+    if (price > 0) assertPaymentsOpen();
 
     const orderId = uuid();
     const expires = addMinutes(new Date(), ORDER_TTL_MIN);
@@ -79,6 +89,7 @@ export function createProjectOrder(actorIn: Actor | null, projectId: string) {
   if (!one("SELECT 1 FROM project_members WHERE project_id=? AND user_id=? AND role='artist'", projectId, actor.id)) throw forbidden("Only the project artist can pay this balance");
   const due = p.price_minor - p.paid_minor;
   if (due <= 0) throw badRequest("Nothing to pay — this project is settled");
+  assertPaymentsOpen();
   const studio = one("SELECT owner_user_id, name FROM studios WHERE id=?", p.studio_id)!;
   const existing = one("SELECT id FROM orders WHERE project_id=? AND buyer_id=? AND status='pending' AND total_minor=?", projectId, actor.id, due);
   if (existing) return { orderId: existing.id as string };
@@ -90,6 +101,7 @@ export function createProjectOrder(actorIn: Actor | null, projectId: string) {
 
 /** Called by booking module inside its transaction. */
 export function createBookingOrderTx(buyerId: string, bookingId: string, amountMinor: number, description: string, sellerUserId: string, holdExpires: string) {
+  assertPaymentsOpen(); // throws inside the booking transaction, so no hold is left behind
   const orderId = uuid();
   insert("orders", { id: orderId, reference: orderRef(), buyer_id: buyerId, kind: "booking", status: "pending", total_minor: amountMinor, currency: "GHS", booking_id: bookingId, expires_at: holdExpires, created_at: now() });
   insert("order_items", { id: uuid(), order_id: orderId, seller_user_id: sellerUserId, description, price_minor: amountMinor });
@@ -144,6 +156,7 @@ export function myOrders(actorIn: Actor | null) {
 // ---------------- Checkout (provider session with idempotency key)
 export function startCheckout(actorIn: Actor | null, input: unknown) {
   const actor = requireVerified(actorIn);
+  assertPaymentsOpen();
   const { orderId, idempotencyKey, method } = z.object({ orderId: z.string().uuid(), idempotencyKey: z.string().min(8).max(80), method: z.enum(["momo", "card"]).default("momo") }).parse(input);
   const prior = one("SELECT * FROM payments WHERE idempotency_key=?", `${actor.id}:${idempotencyKey}`);
   if (prior) return { providerRef: prior.provider_ref, checkoutUrl: `/pay/${prior.provider_ref}` };
@@ -174,6 +187,7 @@ export function signPayload(body: string) {
 }
 
 export function sandboxAuthorize(providerRef: string, outcome: "succeed" | "fail", origin: string) {
+  assertPaymentsOpen();
   const p = one("SELECT * FROM payments WHERE provider_ref=?", providerRef);
   if (!p) throw notFound();
   if (p.status !== "pending") throw conflict(`Payment already ${p.status}`);
@@ -441,6 +455,7 @@ export function producerSales(actorIn: Actor | null) {
 
 export function verifyPayoutIdentity(actorIn: Actor | null) {
   const actor = requireRole(actorIn, "beatmaker");
+  assertPaymentsOpen();
   // Production: redirect to the provider's KYC/seller onboarding; here the sandbox approves instantly.
   run("UPDATE producer_profiles SET payout_verified=1 WHERE user_id=?", actor.id);
   audit(actor.id, "payout.kyc_verified", "user", actor.id);
@@ -448,6 +463,7 @@ export function verifyPayoutIdentity(actorIn: Actor | null) {
 
 export function requestPayout(actorIn: Actor | null) {
   const actor = requireRole(requireVerified(actorIn), "beatmaker");
+  assertPaymentsOpen();
   return tx(() => {
     const p = one("SELECT payout_verified FROM producer_profiles WHERE user_id=?", actor.id);
     if (!p?.payout_verified) throw forbidden("Verify your identity with the payment provider before requesting payouts");

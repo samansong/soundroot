@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBeat, searchBeats } from "@/server/modules/catalog";
+import { paymentsOpen } from "@/server/modules/billing";
 import { getActor } from "@/server/session";
 import { ArtworkSvg, Artwork } from "@/components/Artwork";
 import { BeatCard } from "@/components/beats";
@@ -45,7 +46,7 @@ export default async function BeatPage({ params }: { params: Promise<{ id: strin
         <div className="section-head" style={{ marginBottom: 0 }}>
           <div><div className="eyebrow">Licensing</div><h2 style={{ marginTop: 8 }}>Choose your license</h2></div>
         </div>
-        <LicensePicker beat={beat} signedIn={!!actor} />
+        <LicensePicker beat={beat} signedIn={!!actor} paymentsOpen={paymentsOpen()} />
       </section>
 
       {beat.description && (

@@ -39,7 +39,7 @@ export function BeatHeroPlayer({ beat }: { beat: Beat }) {
 
 const lim = (n: number | null) => (n === null ? "Unlimited" : n === 0 ? "None" : n.toLocaleString());
 
-export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolean }) {
+export function LicensePicker({ beat, signedIn, paymentsOpen = true }: { beat: Beat; signedIn: boolean; paymentsOpen?: boolean }) {
   const router = useRouter();
   const paid = beat.licenses.filter((l) => l.priceMinor > 0);
   const [sel, setSel] = useState<string | null>((paid[1] ?? paid[0] ?? beat.licenses[0])?.id ?? null);
@@ -109,14 +109,16 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
             <p className="xs muted" style={{ marginTop: 12 }}>Credit required on all tiers: {chosen.terms.creditRequired}. A license grants usage rights — it is not an assignment of copyright.</p>
           </div>
           {chosen.priceMode === "offer" ? (
-            <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} />
+            <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} paymentsOpen={paymentsOpen} />
           ) : (
           <div className="card stack license-panel" style={{ alignContent: "start", position: "sticky", top: 90 }}>
             <div className="eyebrow">Your selection</div>
             <div className="row between"><b style={{ fontSize: "1.1rem" }}>{chosen.name}</b><span className="xs muted">v{chosen.version}</span></div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{chosen.priceMinor ? money(chosen.priceMinor) : "Free"}</div>
             <div className="muted small">Pay with Mobile Money (MTN, Telecel, AirtelTigo) or card. License PDF and downloads unlock as soon as the payment is verified.</div>
-            {available ? (
+            {available && chosen.priceMinor > 0 && !paymentsOpen ? (
+              <div className="notice info">Online payments are coming soon. Preview this beat now, and check back shortly to license it.</div>
+            ) : available ? (
               <>
                 <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I have read and accept the {chosen.name} terms (version {chosen.version}).</label>
                 <button className="btn btn-primary btn-lg" disabled={!accept || busy} onClick={checkout}>
@@ -145,7 +147,7 @@ export function LicensePicker({ beat, signedIn }: { beat: Beat; signedIn: boolea
 }
 
 /** Exclusive that's open to offers: send an offer, track it, and buy at the agreed price once accepted. */
-function OfferPanel({ beat, license, signedIn, available }: { beat: Beat; license: License; signedIn: boolean; available: boolean }) {
+function OfferPanel({ beat, license, signedIn, available, paymentsOpen = true }: { beat: Beat; license: License; signedIn: boolean; available: boolean; paymentsOpen?: boolean }) {
   const router = useRouter();
   const { busy, run } = useAsync();
   const [offer, setOffer] = useState<Offer | null>(beat.myOffer ?? null);
@@ -180,7 +182,8 @@ function OfferPanel({ beat, license, signedIn, available }: { beat: Beat; licens
           <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{money(offer!.acceptedMinor!)}</div>
           {offer!.expiresAt && <div className="muted small">Agreed price, reserved for you until {new Date(offer!.expiresAt).toLocaleString()}.</div>}
           <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I have read and accept the {license.name} terms (version {license.version}).</label>
-          <button className="btn btn-primary btn-lg" disabled={!accept || busy || beat.exclusiveOnHold} onClick={buy}>{busy ? "Starting checkout…" : `Buy exclusive for ${money(offer!.acceptedMinor!)}`}</button>
+          <button className="btn btn-primary btn-lg" disabled={!accept || busy || beat.exclusiveOnHold || !paymentsOpen} onClick={buy}>{busy ? "Starting checkout…" : `Buy exclusive for ${money(offer!.acceptedMinor!)}`}</button>
+          {!paymentsOpen && <span className="xs muted">Online payments are coming soon. Your accepted offer is saved.</span>}
         </>
       ) : offer?.status === "pending" ? (
         <>

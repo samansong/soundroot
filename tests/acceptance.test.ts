@@ -731,3 +731,38 @@ test("License certificates: unique per sale, publicly verifiable, signed, revoke
   billing.refundOrder(admin, o1);
   assert.equal(certs.verifyCertificate(c1.number).status, "revoked");
 });
+
+test("Production without a real provider: every money path is closed; free licenses still work", async () => {
+  const id = catalog.createBeat(producer, { title: "Locked Beat", genre: "Afrobeats", bpm: 90, key: "D minor" }).id;
+  catalog.attachBeatAudio(producer, id, "master", { name: "l.wav", type: "audio/wav", data: wav() });
+  catalog.setLicenses(producer, id, [{ tier: "free", enabled: true, price: 0 }, { tier: "basic", enabled: true, price: 100 }]);
+  await drain();
+  catalog.setBeatStatus(producer, id, "publish", true);
+  const tier = (t: string) => one("SELECT id FROM license_versions WHERE beat_id=? AND tier=? AND is_current=1", id, t).id;
+  // A checkout started before the lock can't be completed afterwards.
+  const pending = billing.createBeatOrder(buyerB, { licenseVersionId: tier("basic"), acceptTerms: true }).orderId;
+  const { providerRef } = billing.startCheckout(buyerB, { orderId: pending, idempotencyKey: crypto.randomUUID() });
+
+  const env = process.env as Record<string, string | undefined>;
+  env.NODE_ENV = "production";
+  try {
+    assert.equal(billing.paymentsOpen(), false);
+    const closed = (fn: () => unknown) => assert.throws(fn, (e: any) => e instanceof AppError && e.status === 503 && e.code === "payments_unavailable");
+    const before = one("SELECT count(*) n FROM orders").n;
+    closed(() => billing.createBeatOrder(buyerB, { licenseVersionId: tier("basic"), acceptTerms: true }));
+    assert.equal(one("SELECT count(*) n FROM orders").n, before, "no order or hold is left behind");
+    closed(() => billing.startCheckout(buyerB, { orderId: pending, idempotencyKey: crypto.randomUUID() }));
+    closed(() => billing.sandboxAuthorize(providerRef, "succeed", "http://localhost"));
+    closed(() => billing.requestPayout(producer));
+    closed(() => billing.verifyPayoutIdentity(producer));
+    // Free licenses don't involve money and keep working.
+    const free = billing.createBeatOrder(buyerB, { licenseVersionId: tier("free"), acceptTerms: true });
+    assert.equal(free.free, true);
+    // A staging/demo server can opt back in.
+    env.SANDBOX_PAYMENTS = "1";
+    assert.equal(billing.paymentsOpen(), true);
+  } finally {
+    env.NODE_ENV = "test";
+    delete env.SANDBOX_PAYMENTS;
+  }
+});

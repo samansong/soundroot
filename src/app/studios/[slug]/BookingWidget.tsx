@@ -10,7 +10,7 @@ function ymd(d: Date, tz: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-export function BookingWidget({ studio, signedIn }: { studio: Studio; signedIn: boolean }) {
+export function BookingWidget({ studio, signedIn, paymentsOpen = true }: { studio: Studio; signedIn: boolean; paymentsOpen?: boolean }) {
   const router = useRouter();
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => new Date(Date.now() + i * 86400_000)), []);
   const [serviceId, setServiceId] = useState(studio.services[0]?.id);
@@ -87,7 +87,9 @@ export function BookingWidget({ studio, signedIn }: { studio: Studio; signedIn: 
           <div className="xs muted">Balance paid at the studio. Your slot is held for 15 minutes while you pay.</div>
         </div>
       )}
-      <button className="btn btn-primary btn-lg" disabled={!slot || busy} onClick={book}>{busy ? "Holding your slot…" : slot ? `Hold ${slot.label} & pay deposit` : "Choose a time"}</button>
+      {paymentsOpen
+        ? <button className="btn btn-primary btn-lg" disabled={!slot || busy} onClick={book}>{busy ? "Holding your slot…" : slot ? `Hold ${slot.label} & pay deposit` : "Choose a time"}</button>
+        : <div className="notice info">Online booking opens soon. Contact the studio directly to book a session for now.</div>}
     </div>
   );
 }
