@@ -15,7 +15,7 @@ export interface Ctx<P> {
 }
 
 const buckets = new Map<string, { tokens: number; at: number }>();
-function rateLimit(key: string, perMinute: number) {
+export function rateLimit(key: string, perMinute: number) {
   const b = buckets.get(key) ?? { tokens: perMinute, at: Date.now() };
   const refill = ((Date.now() - b.at) / 60_000) * perMinute;
   b.tokens = Math.min(perMinute, b.tokens + refill);

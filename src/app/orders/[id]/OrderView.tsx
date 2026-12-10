@@ -76,6 +76,13 @@ export function OrderView({ initial }: { initial: any }) {
             <h3>License</h3>
             <div className="text-2 small">{item.license?.name} · version {item.license?.version}</div>
             <div className="small">{item.license?.terms.summary}</div>
+            {item.certificate && (
+              <div className="stack" style={{ gap: 4 }}>
+                <span className="xs muted">Certificate number</span>
+                <code className="cert-number">{item.certificate.number}</code>
+                <span className="xs muted">Share this number or the PDF&apos;s QR code with labels and distributors. They can check it at <a href={`/verify/${item.certificate.number}`} target="_blank" rel="noreferrer">soundzroot.com/verify</a>.</span>
+              </div>
+            )}
             <a className="btn btn-teal" href={`/api/v1/orders/${o.id}/license`} target="_blank" rel="noreferrer"><IconDoc />Open license PDF</a>
             <div className="xs muted">{item.license?.copyrightNotice}</div>
           </div>

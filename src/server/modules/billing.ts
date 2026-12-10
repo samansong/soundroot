@@ -1,6 +1,7 @@
 // Billing module: orders, provider checkout, webhook reconciliation, ledger, entitlements,
 // downloads, refunds/disputes and payouts. Implements BM-04, BM-05 and spec §13.
 import crypto from "node:crypto";
+import QRCode from "qrcode";
 import { z } from "zod";
 import { addMinutes, all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, hasRole, requireActor, requireRole, requireVerified } from "../auth.ts";
@@ -11,6 +12,7 @@ import { BEAT_COMMISSION_BPS, BOOKING_COMMISSION_BPS, PROVIDER_FEE_BPS, bps, for
 import { signUrl } from "../storage.ts";
 import { registerJob, registerSweep, enqueue } from "../queue.ts";
 import { COPYRIGHT_NOTICE, type LicenseTerms } from "./catalog.ts";
+import { certificateFor, issueCertificate } from "./certificates.ts";
 
 const ORDER_TTL_MIN = 20;
 const PROVIDER = "sandboxpay";
@@ -103,6 +105,7 @@ export function getOrder(actorIn: Actor | null, id: string) {
     id: i.id, description: i.description, priceMinor: i.price_minor, beatId: i.beat_id,
     license: i.license_snapshot_json ? JSON.parse(i.license_snapshot_json) : null,
     entitlement: one("SELECT id, asset_ids_json, revoked_at FROM entitlements WHERE order_item_id=?", i.id) ?? null,
+    certificate: i.beat_id && ["paid", "partially_refunded", "disputed", "refunded"].includes(o.status) ? (certificateFor(i.id) ?? (issueCertificate(i.id), certificateFor(i.id))) : null,
   }));
   const payments = all("SELECT provider_ref, amount_minor, status, method, created_at FROM payments WHERE order_id=? ORDER BY created_at", id);
   return {
@@ -235,6 +238,24 @@ export function handlePaymentWebhook(rawBody: string, signature: string | null) 
         run("UPDATE orders SET status='pending' WHERE id=?", order.id); // buyer may retry until expiry
         notify(order.buyer_id, "payment", "Payment failed", `Payment for ${order.reference} did not go through. You can retry before the hold expires.`, `/orders/${order.id}`);
       }
+    } else if (event.type === "charge.refunded") {
+      // Refunded at the provider (e.g. a chargeback lost): settle the ledger and revoke the licence.
+      if (["paid", "partially_refunded", "disputed"].includes(order.status) && order.refunded_minor < order.total_minor) {
+        refundTx(order, order.total_minor - order.refunded_minor, `provider_refund:${event.id}`);
+        run("UPDATE entitlements SET revoked_at=? WHERE revoked_at IS NULL AND order_item_id IN (SELECT id FROM order_items WHERE order_id=?)", now(), order.id);
+        audit(null, "order.provider_refund", "order", order.id);
+        notify(order.buyer_id, "payment", "Payment refunded", `Order ${order.reference} was refunded by the payment provider.`, `/orders/${order.id}`);
+      }
+    } else if (event.type === "charge.disputed") {
+      // Chargeback opened at the provider: mark the order under review until an admin resolves it.
+      if (["paid", "partially_refunded"].includes(order.status)) {
+        run("UPDATE orders SET status='disputed' WHERE id=?", order.id);
+        if (!one("SELECT 1 FROM disputes WHERE order_id=? AND status='open'", order.id)) {
+          insert("disputes", { id: uuid(), order_id: order.id, opened_by: order.buyer_id, reason: "Chargeback opened at the payment provider", status: "open", created_at: now() });
+        }
+        audit(null, "order.provider_dispute", "order", order.id);
+        for (const admin of all("SELECT user_id FROM user_roles WHERE role='admin'")) notify(admin.user_id, "dispute", "Chargeback opened", order.reference, "/admin");
+      }
     }
     run("UPDATE webhook_events SET processed_at=? WHERE id=?", now(), event.id);
     return { duplicate: false };
@@ -304,6 +325,7 @@ function grantEntitlements(orderId: string) {
       uuid(), order.buyer_id, item.id, item.beat_id, JSON.stringify(assets), now(),
     );
     run("UPDATE beats SET sales_count = sales_count + 1 WHERE id=?", item.beat_id);
+    issueCertificate(item.id);
     if (snap.tier === "exclusive") {
       // BM-05: unpublish after confirmed exclusive sale; existing non-exclusive licenses remain valid.
       run("UPDATE beats SET status='exclusive_sold', exclusive_hold_order_id=NULL, exclusive_hold_until=NULL WHERE id=?", item.beat_id);
@@ -404,6 +426,7 @@ export function producerSales(actorIn: Actor | null) {
   const actor = requireRole(actorIn, "beatmaker");
   const rows = all(
     `SELECT o.reference, o.status, o.paid_at, oi.description, oi.price_minor,
+       (SELECT number FROM license_certificates c WHERE c.order_item_id=oi.id) certificate,
        COALESCE((SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.entry_type='platform_fee'),0) platform_fee,
        COALESCE((SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.entry_type='provider_fee'),0) provider_fee,
        COALESCE((SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.account=? AND l.entry_type IN ('seller_payable','refund')),0) net
@@ -453,12 +476,15 @@ export function licenseDocument(actorIn: Actor | null, orderId: string) {
   const buyer = one("SELECT name, email FROM users WHERE id=?", o.buyer_id)!;
   const t: LicenseTerms = s.terms;
   const lim = (n: number | null) => (n === null ? "Unlimited" : n.toLocaleString());
+  issueCertificate(item.id);
+  const cert = certificateFor(item.id)!;
+  const verifyUrl = `${(process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "")}/verify/${cert.number}`;
   const lines = [
     ["h1", "SoundzRoot License Agreement"],
-    ["p", `Order ${o.reference}  ·  Issued ${new Date(o.paid_at ?? o.created_at).toUTCString()}`],
+    ["p", `Certificate ${cert.number}  ·  Order ${o.reference}  ·  Issued ${new Date(o.paid_at ?? o.created_at).toUTCString()}`],
     ["h2", `${s.beat.title} — ${s.name} (license version ${s.version})`],
     ["p", `Licensor (producer): ${s.beat.producer}`],
-    ["p", `Licensee: ${buyer.name} <${buyer.email}>`],
+    ["p", `Licensee: ${buyer.name}`],
     ["p", `Fee paid: ${formatMoney(o.total_minor, o.currency)}   Terms accepted: ${item.terms_accepted_at}`],
     ["h2", "Grant"],
     ["p", t.summary + (t.exclusive ? " The licensor will not issue further licenses for this beat." : " This license is non-exclusive.")],
@@ -469,17 +495,36 @@ export function licenseDocument(actorIn: Actor | null, orderId: string) {
     ["p", `Credit: ${t.creditRequired}`],
     ["h2", "Ownership"],
     ["p", s.copyrightNotice],
-    ["p", `License ID ${s.licenseVersionId} · Snapshot is immutable and stored with the order.`],
   ] as const;
-  return { filename: `SoundzRoot-License-${o.reference}.pdf`, pdf: simplePdf(lines as unknown as [string, string][]) };
+  return {
+    filename: `SoundzRoot-License-${cert.number}.pdf`,
+    pdf: simplePdf(lines as unknown as [string, string][], { number: cert.number, url: verifyUrl, fingerprint: cert.contentHash.slice(0, 16), keyId: cert.keyId }),
+  };
 }
 
 /** Tiny dependency-free PDF writer (Helvetica, word-wrapped). */
-function simplePdf(blocks: [string, string][]): Uint8Array {
+function simplePdf(blocks: [string, string][], cert?: { number: string; url: string; fingerprint: string; keyId: string }): Uint8Array {
   const esc = (s: string) => s.replace(/[^\x20-\x7e]/g, "-").replace(/([\\()])/g, "\\$1");
   const ops: string[] = ["0.07 0.12 0.14 rg 0 792 612 -70 re f", "0.91 0.69 0.29 rg 50 760 60 4 re f"];
   let y = 740;
   ops.push(`BT /F2 11 Tf 1 1 1 rg 50 ${y + 4} Td (SOUNDZROOT) Tj ET`);
+  if (cert) {
+    // Header: certificate number, right-aligned (Courier is monospaced: 0.6em per glyph).
+    ops.push(`BT /F3 11 Tf 0.91 0.69 0.29 rg ${562 - cert.number.length * 6.6} ${y + 4} Td (${esc(cert.number)}) Tj ET`);
+    // Footer: verification panel with a vector QR code that opens the public verify page.
+    const qr = QRCode.create(cert.url, { errorCorrectionLevel: "M" }).modules;
+    const box = 96, cell = box / qr.size, x0 = 58, top = 46 + 104 - 4;
+    ops.push("0.96 0.95 0.92 rg 50 46 512 104 re f", "1 1 1 rg 54 50 104 96 re f", "0.07 0.12 0.14 rg");
+    for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) {
+      if (qr.get(r, c)) ops.push(`${(x0 + c * cell).toFixed(2)} ${(top - (r + 1) * cell).toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re f`);
+    }
+    const tx = 176;
+    ops.push(`BT /F2 12 Tf 0.07 0.12 0.14 rg ${tx} 128 Td (Verify this license) Tj ET`);
+    ops.push(`BT /F1 9 Tf 0.3 0.32 0.34 rg ${tx} 113 Td (Scan the code or visit the link to see who holds it and whether it is still valid.) Tj ET`);
+    ops.push(`BT /F3 9 Tf 0.07 0.45 0.38 rg ${tx} 97 Td (${esc(cert.url)}) Tj ET`);
+    ops.push(`BT /F1 8 Tf 0.4 0.42 0.44 rg ${tx} 78 Td (Certificate ${esc(cert.number)}  -  fingerprint ${esc(cert.fingerprint)}) Tj ET`);
+    ops.push(`BT /F1 8 Tf 0.4 0.42 0.44 rg ${tx} 66 Td (Signed by SoundzRoot \\(Ed25519, key ${esc(cert.keyId)}\\). Edited copies will not match the record.) Tj ET`);
+  }
   y = 690;
   for (const [kind, text] of blocks) {
     const size = kind === "h1" ? 20 : kind === "h2" ? 13 : 10;
@@ -503,10 +548,11 @@ function simplePdf(blocks: [string, string][]): Uint8Array {
   const objs = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 7 0 R >> >> /Contents 6 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
   ];
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];

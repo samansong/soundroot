@@ -657,3 +657,77 @@ test("Share links: members share one version, guests listen and leave feedback, 
   rejects(() => sharing.openShare(token), 404);
   assert.equal(sharing.listShares(artist, vId).length, 1);
 });
+
+test("License certificates: unique per sale, publicly verifiable, signed, revoked on refund and chargeback", async () => {
+  const certs = await import("../src/server/modules/certificates.ts");
+  const id = catalog.createBeat(producer, { title: "Cert Beat", genre: "Afrobeats", bpm: 96, key: "C minor" }).id;
+  catalog.attachBeatAudio(producer, id, "master", { name: "c.wav", type: "audio/wav", data: wav() });
+  catalog.setLicenses(producer, id, [{ tier: "basic", enabled: true, price: 100 }]);
+  await drain();
+  catalog.setBeatStatus(producer, id, "publish", true);
+  const basic = one("SELECT id FROM license_versions WHERE beat_id=? AND tier='basic' AND is_current=1", id).id;
+  const buyerC = mk("c@test.dev", ["artist"]);
+
+  // Two buyers of the same license version get different certificate numbers.
+  const o1 = billing.createBeatOrder(buyerA, { licenseVersionId: basic, acceptTerms: true }).orderId;
+  assert.equal(billing.getOrder(buyerA, o1).items[0].certificate, null, "no certificate before payment");
+  pay(o1, buyerA);
+  const o2 = billing.createBeatOrder(buyerC, { licenseVersionId: basic, acceptTerms: true }).orderId;
+  pay(o2, buyerC);
+  const c1 = billing.getOrder(buyerA, o1).items[0].certificate!;
+  const c2 = billing.getOrder(buyerC, o2).items[0].certificate!;
+  assert.match(c1.number, /^SRL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+  assert.notEqual(c1.number, c2.number);
+
+  // Public check: valid, signed, shows the holder's name but never their email. Typing variants are accepted.
+  const v = certs.verifyCertificate(c1.number.toLowerCase().replace(/-/g, " "));
+  assert.ok(v.found);
+  assert.equal(v.status, "valid");
+  assert.equal(v.signature.valid, true);
+  assert.equal(v.beat.title, "Cert Beat");
+  assert.equal(v.licensee.name, buyerA.name);
+  assert.ok(!JSON.stringify(v).includes("a@test.dev"));
+  assert.equal(certs.verifyCertificate("SRL-0000-0000-0000").found, false);
+  assert.equal(certs.verifyCertificate("not a number").found, false);
+
+  // The signed record checks out offline against the published public key.
+  const rec = certs.certificateRecord(c1.number)!;
+  const key = certs.publicSigningKeys().find((k) => k.kid === rec.keyId)!;
+  assert.ok(crypto.verify(null, Buffer.from(rec.payload), crypto.createPublicKey(key.publicKeyPem), Buffer.from(rec.signature, "base64url")));
+
+  // The PDF carries the certificate number, a QR code, and no buyer email.
+  const doc = billing.licenseDocument(buyerA, o1);
+  const pdf = Buffer.from(doc.pdf).toString("latin1");
+  assert.ok(pdf.includes(c1.number) && pdf.includes(`/verify/${c1.number}`));
+  assert.ok(!pdf.includes("a@test.dev"));
+  assert.ok(doc.filename.includes(c1.number));
+  // Issuing again is idempotent.
+  assert.equal(certs.issueCertificate(one("SELECT id FROM order_items WHERE order_id=?", o1).id).number, c1.number);
+
+  // Editing the stored terms breaks the signature.
+  const orig = one("SELECT payload_json FROM license_certificates WHERE number=?", c2.number).payload_json;
+  run("UPDATE license_certificates SET payload_json=? WHERE number=?", orig.replace('"Cert Beat"', '"Other Beat"'), c2.number);
+  assert.equal(certs.verifyCertificate(c2.number).status, "tampered");
+  run("UPDATE license_certificates SET payload_json=? WHERE number=?", orig, c2.number);
+  assert.equal(certs.verifyCertificate(c2.number).status, "valid");
+
+  // Provider chargeback: under review, then refunded at the provider: revoked.
+  const ref = one("SELECT provider_ref, amount_minor, currency FROM payments WHERE order_id=? AND status='paid'", o2);
+  const send = (type: string) => {
+    const body = JSON.stringify({ id: `evt_${crypto.randomUUID()}`, type, data: { reference: ref.provider_ref, amount: ref.amount_minor, currency: ref.currency } });
+    return billing.handlePaymentWebhook(body, billing.signPayload(body));
+  };
+  send("charge.disputed");
+  assert.equal(certs.verifyCertificate(c2.number).status, "under_review");
+  assert.ok(one("SELECT 1 FROM disputes WHERE order_id=? AND status='open'", o2));
+  send("charge.refunded");
+  const r2 = certs.verifyCertificate(c2.number);
+  assert.equal(r2.status, "revoked");
+  assert.ok(r2.found && r2.changedAt);
+  assert.equal(billing.getOrder(buyerC, o2).items[0].entitlement, null);
+
+  // Admin refund also revokes.
+  const admin = loadActor(one("SELECT user_id FROM user_roles WHERE role='admin' LIMIT 1")?.user_id) ?? mk("admin2@test.dev", ["admin"]);
+  billing.refundOrder(admin, o1);
+  assert.equal(certs.verifyCertificate(c1.number).status, "revoked");
+});

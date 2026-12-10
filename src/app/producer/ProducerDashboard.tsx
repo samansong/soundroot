@@ -256,7 +256,7 @@ function Sales({ rows }: { rows: any[] }) {
           {rows.map((r) => (
             <tr key={r.reference}>
               <td className="mono">{r.reference}<div className="xs muted">{r.paid_at ? new Date(r.paid_at).toLocaleDateString() : ""}</div></td>
-              <td className="text-2">{r.description}</td>
+              <td className="text-2">{r.description}{r.certificate && <div className="xs"><a className="mono" href={`/verify/${r.certificate}`} target="_blank" rel="noreferrer">{r.certificate}</a></div>}</td>
               <td>{money(r.price_minor)}</td>
               <td className="muted">−{money(r.platform_fee)}</td>
               <td className="muted">−{money(r.provider_fee)}</td>

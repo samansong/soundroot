@@ -313,6 +313,28 @@ CREATE TABLE IF NOT EXISTS entitlements (
   created_at TEXT NOT NULL
 );
 
+-- Licence certificates: one per purchased licence, signed, publicly verifiable at /verify/<number>.
+CREATE TABLE IF NOT EXISTS signing_keys (
+  kid TEXT PRIMARY KEY,
+  algorithm TEXT NOT NULL,
+  public_pem TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS license_certificates (
+  id TEXT PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  order_item_id TEXT NOT NULL UNIQUE REFERENCES order_items(id),
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  beat_id TEXT NOT NULL REFERENCES beats(id),
+  payload_json TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  key_id TEXT NOT NULL REFERENCES signing_keys(kid),
+  issued_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS license_certificates_beat ON license_certificates(beat_id);
+
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id),
