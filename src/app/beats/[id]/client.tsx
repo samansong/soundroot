@@ -32,7 +32,7 @@ export function BeatHeroPlayer({ beat }: { beat: Beat }) {
         </div>
         <Spectrum hue={beat.hue} bars={10} className="pb-spectrum" />
       </div>
-      <div className="row between xs muted bd-meta"><span style={{ whiteSpace: "nowrap" }}>{fmtTime(time)} / {fmtTime(duration)}</span><span>Tagged 30-second preview · full untagged files come with your license</span></div>
+      <div className="row between xs muted bd-meta"><span style={{ whiteSpace: "nowrap" }}>{fmtTime(time)} / {fmtTime(duration)}</span><span>Tagged 30-second preview · full untagged files come with your licence</span></div>
     </div>
   );
 }
@@ -89,7 +89,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
       {chosen && (
         <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.4fr) minmax(280px, 1fr)", gap: 18 }}>
           <div className="card flat table-wrap">
-            <h3 style={{ marginBottom: 12 }}>Full license comparison</h3>
+            <h3 style={{ marginBottom: 12 }}>Full licence comparison</h3>
             <table className="compare">
               <thead><tr><th>Term</th>{beat.licenses.map((l) => <th key={l.id} style={l.id === sel ? { color: "var(--gold)" } : undefined}>{l.name}</th>)}</tr></thead>
               <tbody>
@@ -106,7 +106,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
                 ))}
               </tbody>
             </table>
-            <p className="xs muted" style={{ marginTop: 12 }}>Credit required on all tiers: {chosen.terms.creditRequired}. A license grants usage rights — it is not an assignment of copyright.</p>
+            <p className="xs muted" style={{ marginTop: 12 }}>Credit required on all tiers: {chosen.terms.creditRequired}. A licence grants usage rights — it is not an assignment of copyright.</p>
           </div>
           {chosen.priceMode === "offer" ? (
             <OfferPanel beat={beat} license={chosen} signedIn={signedIn} available={available} paymentsOpen={paymentsOpen && sellerReady} />
@@ -115,7 +115,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
             <div className="eyebrow">Your selection</div>
             <div className="row between"><b style={{ fontSize: "1.1rem" }}>{chosen.name}</b><span className="xs muted">v{chosen.version}</span></div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{chosen.priceMinor ? money(chosen.priceMinor) : "Free"}</div>
-            <div className="muted small">Pay with Mobile Money (MTN, Telecel, AirtelTigo) or card. License PDF and downloads unlock as soon as the payment is verified.</div>
+            <div className="muted small">Pay with Mobile Money (MTN, Telecel, AirtelTigo) or card. Licence PDF and downloads unlock as soon as the payment is verified.</div>
             {available && chosen.priceMinor > 0 && !paymentsOpen ? (
               <div className="notice info">Online payments are coming soon. Preview this beat now, and check back shortly to license it.</div>
             ) : available && chosen.priceMinor > 0 && !sellerReady ? (
@@ -124,12 +124,12 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
               <>
                 <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I have read and accept the {chosen.name} terms (version {chosen.version}).</label>
                 <button className="btn btn-primary btn-lg" disabled={!accept || busy} onClick={checkout}>
-                  {busy ? "Starting checkout…" : chosen.priceMinor ? `Buy ${chosen.name}` : "Get free license"}
+                  {busy ? "Starting checkout…" : chosen.priceMinor ? `Buy ${chosen.name}` : "Get free licence"}
                 </button>
                 {!signedIn && <span className="xs muted">You'll sign in before paying. Previews are free for everyone.</span>}
               </>
             ) : (
-              <div className="notice info">{beat.isOwner ? "This is your beat — manage it from your producer dashboard." : "This beat isn't available for new licenses."}</div>
+              <div className="notice info">{beat.isOwner ? "This is your beat — manage it from your producer dashboard." : "This beat isn't available for new licences."}</div>
             )}
             <button className="btn btn-ghost btn-sm" style={{ justifySelf: "start" }} onClick={() => (signedIn ? setReportOpen(true) : router.push("/login"))}><IconFlag />Report infringement</button>
           </div>
@@ -194,7 +194,7 @@ function OfferPanel({ beat, license, signedIn, available, paymentsOpen = true }:
           <button className="btn btn-ghost btn-sm" style={{ justifySelf: "start" }} disabled={busy} onClick={() => confirm("Withdraw your offer?") && withdraw()}>Withdraw offer</button>
         </>
       ) : !available ? (
-        <div className="notice info">{beat.isOwner ? `This is your beat — ${beat.openOffers ? `${beat.openOffers} offer${beat.openOffers === 1 ? "" : "s"} waiting in` : "offers arrive in"} your producer dashboard.` : "This beat isn't available for new licenses."}</div>
+        <div className="notice info">{beat.isOwner ? `This is your beat — ${beat.openOffers ? `${beat.openOffers} offer${beat.openOffers === 1 ? "" : "s"} waiting in` : "offers arrive in"} your producer dashboard.` : "This beat isn't available for new licences."}</div>
       ) : (
         <>
           {offer && ["declined", "expired", "withdrawn", "closed"].includes(offer.status) && (

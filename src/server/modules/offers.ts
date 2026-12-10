@@ -65,7 +65,7 @@ export function respondOffer(actorIn: Actor | null, offerId: string, input: unkn
     }
     if (o.beat_status !== "published") throw conflict("This beat is no longer on sale");
     const lic = one("SELECT is_current FROM license_versions WHERE id=?", o.license_version_id);
-    if (!lic?.is_current) throw conflict("You changed this beat's exclusive license since the offer — ask the buyer to send a new one");
+    if (!lic?.is_current) throw conflict("You changed this beat's exclusive licence since the offer — ask the buyer to send a new one");
     const finalMinor = d.amount ? Math.round(d.amount * 100) : o.amount_minor;
     if (!finalMinor) throw badRequest("Set the price you're accepting");
     const expires = addMinutes(new Date(), OFFER_ACCEPT_HOURS * 60);
@@ -99,7 +99,7 @@ export function acceptedOfferForCheckout(offerId: string, buyerId: string, licen
   if (!o || o.buyer_id !== buyerId) throw notFound("Offer not found");
   if (o.status !== "accepted") throw conflict(o.status === "purchased" ? "You've already bought this exclusive" : `This offer is ${o.status}`);
   if (o.expires_at && o.expires_at < now()) throw conflict("This accepted offer has expired — send a new one", "offer_expired");
-  if (o.license_version_id !== licenseVersionId) throw conflict("This offer was for a different license version", "license_stale");
+  if (o.license_version_id !== licenseVersionId) throw conflict("This offer was for a different licence version", "license_stale");
   return o as { id: string; accepted_minor: number };
 }
 

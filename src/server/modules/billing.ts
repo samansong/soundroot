@@ -35,12 +35,12 @@ export function assertPaymentsOpen() {
 // ---------------- Orders
 export function createBeatOrder(actorIn: Actor | null, input: unknown) {
   const actor = requireVerified(actorIn);
-  const { licenseVersionId, acceptTerms, offerId } = z.object({ licenseVersionId: z.string().uuid(), acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the license terms" }) }), offerId: z.string().uuid().optional() }).parse(input);
+  const { licenseVersionId, acceptTerms, offerId } = z.object({ licenseVersionId: z.string().uuid(), acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the licence terms" }) }), offerId: z.string().uuid().optional() }).parse(input);
 
   return tx(() => {
     // Server-side price + availability validation: never trust client-sent amounts.
     const lic = one("SELECT * FROM license_versions WHERE id=?", licenseVersionId);
-    if (!lic || !lic.is_current) throw conflict("This license has changed — refresh to see current terms", "license_stale");
+    if (!lic || !lic.is_current) throw conflict("This licence has changed — refresh to see current terms", "license_stale");
     const beat = one("SELECT b.*, p.user_id seller_id, p.display_name producer FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", lic.beat_id)!;
     if (beat.status !== "published") throw conflict("This beat is no longer available");
     if (beat.seller_id === actor.id) throw badRequest("You can't buy your own beat");
@@ -51,7 +51,7 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
       if (!offerId) throw badRequest("This exclusive is open to offers — make an offer first", "offer_required");
       offer = acceptedOfferForCheckout(offerId, actor.id, lic.id);
       price = offer.accepted_minor;
-    } else if (offerId) throw badRequest("This license has a fixed price");
+    } else if (offerId) throw badRequest("This licence has a fixed price");
     if (price > 0) { assertPaymentsOpen(); assertPayee({ kind: "user", id: beat.seller_id }); }
 
     const orderId = uuid();
@@ -474,7 +474,7 @@ function grantEntitlements(orderId: string) {
     }
     notify(item.seller_user_id, "sale", "You made a sale 🎉", item.description, "/producer");
   }
-  notify(order.buyer_id, "order", "Your license is ready", `Order ${order.reference} — downloads unlocked`, `/orders/${orderId}`);
+  notify(order.buyer_id, "order", "Your licence is ready", `Order ${order.reference} — downloads unlocked`, `/orders/${orderId}`);
 }
 
 // ---------------- Expiry sweeps
@@ -494,7 +494,7 @@ export function downloadBeatAsset(actorIn: Actor | null, assetId: string) {
   const actor = requireActor(actorIn);
   const ent = all("SELECT e.* FROM entitlements e JOIN order_items oi ON oi.id=e.order_item_id JOIN orders o ON o.id=oi.order_id WHERE e.user_id=? AND e.revoked_at IS NULL AND o.status IN ('paid','partially_refunded')", actor.id)
     .find((e) => (JSON.parse(e.asset_ids_json) as string[]).includes(assetId));
-  if (!ent) throw forbidden("You don't have a license that includes this file");
+  if (!ent) throw forbidden("You don't have a licence that includes this file");
   const a = one("SELECT scan_status FROM assets WHERE id=?", assetId);
   if (!a || a.scan_status !== "clean") throw forbidden("File unavailable");
   audit(actor.id, "asset.download", "asset", assetId, { entitlementId: ent.id });
@@ -629,7 +629,7 @@ export function licenseDocument(actorIn: Actor | null, orderId: string) {
   const actor = requireActor(actorIn);
   const o = one("SELECT * FROM orders WHERE id=?", orderId);
   if (!o || (o.buyer_id !== actor.id && !hasRole(actor, "admin"))) throw notFound();
-  if (!["paid", "partially_refunded", "disputed"].includes(o.status)) throw forbidden("License issues after payment is verified");
+  if (!["paid", "partially_refunded", "disputed"].includes(o.status)) throw forbidden("Licence issues after payment is verified");
   const item = one("SELECT * FROM order_items WHERE order_id=? AND license_snapshot_json IS NOT NULL", orderId);
   if (!item) throw notFound();
   const s = JSON.parse(item.license_snapshot_json);
@@ -640,14 +640,14 @@ export function licenseDocument(actorIn: Actor | null, orderId: string) {
   const cert = certificateFor(item.id)!;
   const verifyUrl = `${(process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "")}/verify/${cert.number}`;
   const lines = [
-    ["h1", "SoundzRoot License Agreement"],
+    ["h1", "SoundzRoot Licence Agreement"],
     ["p", `Certificate ${cert.number}  ·  Order ${o.reference}  ·  Issued ${new Date(o.paid_at ?? o.created_at).toUTCString()}`],
-    ["h2", `${s.beat.title} — ${s.name} (license version ${s.version})`],
+    ["h2", `${s.beat.title} — ${s.name} (licence version ${s.version})`],
     ["p", `Licensor (producer): ${s.beat.producer}`],
     ["p", `Licensee: ${buyer.name}`],
     ["p", `Fee paid: ${formatMoney(o.total_minor, o.currency)}   Terms accepted: ${item.terms_accepted_at}`],
     ["h2", "Grant"],
-    ["p", t.summary + (t.exclusive ? " The licensor will not issue further licenses for this beat." : " This license is non-exclusive.")],
+    ["p", t.summary + (t.exclusive ? " The licensor will not issue further licences for this beat." : " This licence is non-exclusive.")],
     ["p", `Permitted uses: ${t.permittedUses.join(", ")}`],
     ["p", `Distribution limit: ${lim(t.distributionLimit)}   Streams: ${lim(t.streamLimit)}   Music videos: ${lim(t.musicVideos)}`],
     ["p", `Term: ${t.term}   Territory: ${t.territory}   Commercial use: ${t.commercial ? "Yes" : "No"}`],
@@ -679,7 +679,7 @@ function simplePdf(blocks: [string, string][], cert?: { number: string; url: str
       if (qr.get(r, c)) ops.push(`${(x0 + c * cell).toFixed(2)} ${(top - (r + 1) * cell).toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re f`);
     }
     const tx = 176;
-    ops.push(`BT /F2 12 Tf 0.07 0.12 0.14 rg ${tx} 128 Td (Verify this license) Tj ET`);
+    ops.push(`BT /F2 12 Tf 0.07 0.12 0.14 rg ${tx} 128 Td (Verify this licence) Tj ET`);
     ops.push(`BT /F1 9 Tf 0.3 0.32 0.34 rg ${tx} 113 Td (Scan the code or visit the link to see who holds it and whether it is still valid.) Tj ET`);
     ops.push(`BT /F3 9 Tf 0.07 0.45 0.38 rg ${tx} 97 Td (${esc(cert.url)}) Tj ET`);
     ops.push(`BT /F1 8 Tf 0.4 0.42 0.44 rg ${tx} 78 Td (Certificate ${esc(cert.number)}  -  fingerprint ${esc(cert.fingerprint)}) Tj ET`);

@@ -47,7 +47,7 @@ export default async function Home() {
 
       <section className="grid cols-3">
         {[
-          { n: "01", t: "Beat commerce", d: "Search by genre, mood, BPM and key. Clear license tiers, instant MoMo checkout, license PDF and secure downloads.", href: "/beats", c: "rgba(242,184,75,.35)" },
+          { n: "01", t: "Beat commerce", d: "Search by genre, mood, BPM and key. Clear licence tiers, instant MoMo checkout, licence PDF and secure downloads.", href: "/beats", c: "rgba(242,184,75,.35)" },
           { n: "02", t: "Studio operations", d: "Calendars that can't double-book, deposits, client CRM, staff access and a finance view that counts real cash.", href: actor?.memberships.length ? "/studio" : "/signup", c: "rgba(63,209,179,.35)" },
           { n: "03", t: "Project delivery", d: "Upload mixes, leave timestamped feedback on the waveform, approve a version, and unlock masters once paid.", href: "/projects", c: "rgba(155,123,240,.4)" },
         ].map((p) => (
@@ -100,7 +100,7 @@ export default async function Home() {
       </section>
 
       <footer className="muted xs" style={{ borderTop: "1px solid var(--line)", paddingTop: 20 }}>
-        SoundzRoot MVP · Sample names, studios and amounts are fictional. A license grants usage rights — never an automatic copyright assignment.
+        SoundzRoot MVP · Sample names, studios and amounts are fictional. A licence grants usage rights — never an automatic copyright assignment.
       </footer>
     </div>
   );

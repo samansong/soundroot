@@ -34,7 +34,7 @@ export function moderateReport(actorIn: Actor | null, reportId: string, action: 
   if (action === "takedown") {
     run("UPDATE beats SET status='taken_down' WHERE id=?", r.beat_id);
     const owner = one("SELECT p.user_id, b.title FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", r.beat_id)!;
-    notify(owner.user_id, "moderation", `"${owner.title}" was taken down`, note || "Following an infringement report. Existing licenses remain on record.", "/producer");
+    notify(owner.user_id, "moderation", `"${owner.title}" was taken down`, note || "Following an infringement report. Existing licences remain on record.", "/producer");
   }
   run("UPDATE reports SET status=?, resolution=? WHERE id=?", action === "takedown" ? "actioned" : "dismissed", note, reportId);
   audit(actor.id, `moderation.${action}`, "beat", r.beat_id, { reportId, note });

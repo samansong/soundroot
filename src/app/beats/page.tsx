@@ -17,7 +17,7 @@ export default async function BeatsPage({ searchParams }: { searchParams: Promis
       <header className="fade-up">
         <div className="eyebrow">Marketplace</div>
         <h1 style={{ marginTop: 10 }}>Find your next sound</h1>
-        <p className="text-2" style={{ marginTop: 8 }}>Explore independent African producers. Every preview is tagged; licenses unlock clean files instantly.</p>
+        <p className="text-2" style={{ marginTop: 8 }}>Explore independent African producers. Every preview is tagged; licences unlock clean files instantly.</p>
       </header>
       <BeatExplorer result={result} facets={facets()} params={sp} />
     </div>

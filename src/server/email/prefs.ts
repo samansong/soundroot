@@ -7,7 +7,7 @@ import { all, now, one, run } from "../db.ts";
 
 export const EMAIL_CATEGORIES = [
   { id: "sales", label: "Sales & payouts", description: "When you sell a beat or a payout is sent.", kinds: ["sale", "payout"] },
-  { id: "orders", label: "Orders & payments", description: "Licenses ready, payment receipts and failed payments.", kinds: ["order", "payment"] },
+  { id: "orders", label: "Orders & payments", description: "Licences ready, payment receipts and failed payments.", kinds: ["order", "payment"] },
   { id: "bookings", label: "Studio bookings", description: "Sessions confirmed, assigned, rescheduled or cancelled.", kinds: ["booking"] },
   { id: "projects", label: "Projects & messages", description: "New mix versions, comments, approvals, deliveries and messages.", kinds: ["project", "message"] },
   { id: "offers", label: "Offers on exclusives", description: "New offers, accepted or declined offers, and offer deadlines.", kinds: ["offer"] },

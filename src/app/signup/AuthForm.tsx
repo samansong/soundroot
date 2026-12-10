@@ -7,7 +7,7 @@ import { api, useAsync } from "@/components/ui";
 
 const ROLES = [
   { v: "artist", t: "Artist", d: "License beats, book sessions, review mixes" },
-  { v: "beatmaker", t: "Beatmaker", d: "Sell beats with clear license tiers" },
+  { v: "beatmaker", t: "Beatmaker", d: "Sell beats with clear licence tiers" },
   { v: "studio_owner", t: "Studio owner", d: "Run bookings, clients, projects and revenue" },
 ] as const;
 

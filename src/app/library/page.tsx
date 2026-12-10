@@ -20,11 +20,11 @@ export default async function LibraryPage() {
   const fmt = (iso: string, tz: string) => new Date(iso).toLocaleString("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <div className="page stack xl">
-      <header><div className="eyebrow">Library</div><h1 style={{ marginTop: 10 }}>Your licenses & sessions</h1></header>
+      <header><div className="eyebrow">Library</div><h1 style={{ marginTop: 10 }}>Your licences & sessions</h1></header>
 
       <section className="stack">
         <h2>Licensed beats</h2>
-        {beatOrders.length === 0 ? <div className="empty">No licenses yet. <Link href="/beats" className="gold">Explore beats</Link></div> : (
+        {beatOrders.length === 0 ? <div className="empty">No licences yet. <Link href="/beats" className="gold">Explore beats</Link></div> : (
           <div className="grid cols-2">
             {beatOrders.map((o) => (
               <Link key={o.id} href={`/orders/${o.id}`} className="card tight row" style={{ gap: 14 }}>

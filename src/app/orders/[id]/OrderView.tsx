@@ -45,7 +45,7 @@ export function OrderView({ initial }: { initial: any }) {
           </div>
           <div className="grow stack" style={{ gap: 6 }}>
             <div className="row wrap" style={{ gap: 8 }}><span className="eyebrow">Order {o.reference}</span><StatusBadge status={o.status} /></div>
-            <h2>{paid ? (o.kind === "beat" ? "Your license is ready" : "Payment received") : o.status === "expired" ? "This checkout expired" : lastFailed ? "Payment didn't go through" : "Waiting for payment confirmation…"}</h2>
+            <h2>{paid ? (o.kind === "beat" ? "Your licence is ready" : "Payment received") : o.status === "expired" ? "This checkout expired" : lastFailed ? "Payment didn't go through" : "Waiting for payment confirmation…"}</h2>
             <p className="text-2">{item?.description}</p>
             {!paid && waiting && !lastFailed && <p className="muted small">We confirm payments only from the provider's signed webhook — never from the browser redirect. This usually takes a second.</p>}
           </div>
@@ -73,7 +73,7 @@ export function OrderView({ initial }: { initial: any }) {
             <span className="xs muted">Links are signed and expire after 2 minutes. Re-download anytime from your Library.</span>
           </div>
           <div className="card stack">
-            <h3>License</h3>
+            <h3>Licence</h3>
             <div className="text-2 small">{item.license?.name} · version {item.license?.version}</div>
             <div className="small">{item.license?.terms.summary}</div>
             {item.certificate && (
@@ -83,7 +83,7 @@ export function OrderView({ initial }: { initial: any }) {
                 <span className="xs muted">Share this number or the PDF&apos;s QR code with labels and distributors. They can check it at <a href={`/verify/${item.certificate.number}`} target="_blank" rel="noreferrer">soundzroot.com/verify</a>.</span>
               </div>
             )}
-            <a className="btn btn-teal" href={`/api/v1/orders/${o.id}/license`} target="_blank" rel="noreferrer"><IconDoc />Open license PDF</a>
+            <a className="btn btn-teal" href={`/api/v1/orders/${o.id}/license`} target="_blank" rel="noreferrer"><IconDoc />Open licence PDF</a>
             <div className="xs muted">{item.license?.copyrightNotice}</div>
           </div>
         </div>

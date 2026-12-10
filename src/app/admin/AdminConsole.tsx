@@ -54,7 +54,7 @@ export function AdminConsole() {
               <div className="grow"><div className="row"><b className="mono">{x.reference}</b><StatusBadge status={x.status} /><span>{money(x.total_minor)}</span></div><div className="text-2 small">“{x.reason}” — {x.opened_by_name}</div>{x.resolution && <div className="xs muted">{x.resolution}</div>}</div>
               {x.status === "open" && <div className="row">
                 <button className="btn btn-sm" disabled={busy} onClick={() => act({ action: "dispute", id: x.id, decision: "no_action", note: "Delivered as described" }, "Closed")}>Close, no refund</button>
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act({ action: "dispute", id: x.id, decision: "refund", note: "Refunded in full; license revoked" }, "Refunded")}>Refund & revoke</button>
+                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act({ action: "dispute", id: x.id, decision: "refund", note: "Refunded in full; licence revoked" }, "Refunded")}>Refund & revoke</button>
               </div>}
             </div>
           ))}

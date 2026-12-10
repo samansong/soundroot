@@ -30,7 +30,7 @@ export interface LicenseTerms {
 }
 
 export const COPYRIGHT_NOTICE =
-  "This license grants usage rights only. It is not an assignment of copyright; the producer retains ownership of the composition and sound recording unless a separate written agreement says otherwise.";
+  "This licence grants usage rights only. It is not an assignment of copyright; the producer retains ownership of the composition and sound recording unless a separate written agreement says otherwise.";
 
 export function defaultTerms(tier: Tier, producer: string): LicenseTerms {
   const credit = `Credit "Prod. by ${producer}" in titles and metadata`;
@@ -275,7 +275,7 @@ export function setLicenses(actorIn: Actor | null, beatId: string, input: unknow
   tx(() => {
     for (const t of tiers) {
       const cur = one("SELECT * FROM license_versions WHERE beat_id=? AND tier=? AND is_current=1", beatId, t.tier);
-      if (t.priceMode === "offer" && t.tier !== "exclusive") throw badRequest("Only the Exclusive license can be open to offers");
+      if (t.priceMode === "offer" && t.tier !== "exclusive") throw badRequest("Only the Exclusive licence can be open to offers");
       const price = t.tier === "free" || t.priceMode === "offer" ? 0 : Math.round(t.price * 100);
       if (!t.enabled) {
         if (cur) { run("UPDATE license_versions SET is_current=0 WHERE id=?", cur.id); changed++; }
@@ -316,7 +316,7 @@ export function setLicenseTemplates(actorIn: Actor | null, input: unknown) {
   const rows = z.array(z.object({ tier: z.enum(TIERS), enabled: z.boolean(), price: z.coerce.number().min(0).max(1_000_000).default(0), priceMode: z.enum(["fixed", "offer"]).default("fixed"), terms: termsInput })).min(1).max(5).parse(input);
   tx(() => {
     for (const r of rows) {
-      if (r.priceMode === "offer" && r.tier !== "exclusive") throw badRequest("Only the Exclusive license can be open to offers");
+      if (r.priceMode === "offer" && r.tier !== "exclusive") throw badRequest("Only the Exclusive licence can be open to offers");
       const price = r.tier === "free" || r.priceMode === "offer" ? 0 : Math.round(r.price * 100);
       if (r.enabled && r.tier !== "free" && r.priceMode === "fixed" && price <= 0) throw badRequest(`${TIER_NAMES[r.tier]} needs a price — or make it open to offers`);
       run(
@@ -423,13 +423,13 @@ export function setBeatStatus(actorIn: Actor | null, id: string, action: "publis
     if (fresh.processing_status === "failed") throw badRequest("We couldn't read this audio file — upload it again as a WAV or MP3");
     if (fresh.processing_status !== "ready") throw conflict("Audio is still processing — try again in a moment");
     const n = one<{ n: number }>("SELECT COUNT(*) n FROM license_versions WHERE beat_id=? AND is_current=1", id)!.n;
-    if (!n) throw badRequest("Add at least one license tier");
+    if (!n) throw badRequest("Add at least one licence tier");
     const promisesStems = all("SELECT tier, terms_json FROM license_versions WHERE beat_id=? AND is_current=1", id)
       .filter((l) => (JSON.parse(l.terms_json) as LicenseTerms).includedFiles.includes("stems"))
       .map((l) => TIER_NAMES[l.tier as Tier]);
     if (promisesStems.length && !fresh.stems_asset_id) {
       // Stems are optional at upload but required for any tier whose terms promise them.
-      throw badRequest(`${promisesStems.join(" and ")} include${promisesStems.length > 1 ? "" : "s"} stems — upload a stems ZIP or remove stems from those licenses`);
+      throw badRequest(`${promisesStems.join(" and ")} include${promisesStems.length > 1 ? "" : "s"} stems — upload a stems ZIP or remove stems from those licences`);
     }
     run("UPDATE beats SET status='published', published_at=COALESCE(published_at, ?) WHERE id=?", now(), id);
   } else {

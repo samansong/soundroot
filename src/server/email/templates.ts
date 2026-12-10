@@ -116,12 +116,12 @@ export function notificationEmail(d: { name: string; type: string; title: string
 const STEPS: Record<string, { icon: string; color: string; title: string; text: string; href: string }[]> = {
   artist: [
     { icon: "🎧", color: C.gold, title: "Find your sound", text: "Search beats by genre, mood, BPM and key. Preview anything instantly.", href: "/beats" },
-    { icon: "📜", color: C.teal, title: "License with clarity", text: "Clear tiers, MoMo or card checkout, and a license PDF for every purchase.", href: "/beats" },
+    { icon: "📜", color: C.teal, title: "Licence with clarity", text: "Clear tiers, MoMo or card checkout, and a licence PDF for every purchase.", href: "/beats" },
     { icon: "🎙️", color: C.plum, title: "Book a studio", text: "Pick a room and engineer, pay a deposit, and track your mixes to master.", href: "/studios" },
   ],
   beatmaker: [
     { icon: "⬆️", color: C.gold, title: "Upload your first beat", text: "We make a tagged preview automatically. Your masters stay private.", href: "/producer" },
-    { icon: "🏷️", color: C.teal, title: "Set your license tiers", text: "Basic, premium and exclusive — terms are locked into every sale.", href: "/producer" },
+    { icon: "🏷️", color: C.teal, title: "Set your licence tiers", text: "Basic, premium and exclusive — terms are locked into every sale.", href: "/producer" },
     { icon: "💰", color: C.plum, title: "Get paid to MoMo", text: "Watch sales land in your dashboard and cash out to mobile money.", href: "/producer" },
   ],
   studio_owner: [

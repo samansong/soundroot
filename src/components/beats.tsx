@@ -96,7 +96,7 @@ export function BeatRow({ beat, queue, index }: { beat: BeatLite; queue?: BeatLi
         {beat.hasFree && <div className="xs teal">Free promo tier</div>}
       </div>
       <div className="actions" style={{ textAlign: "right" }}>
-        <Link href={`/beats/${beat.id}`} className="btn btn-sm">View license</Link>
+        <Link href={`/beats/${beat.id}`} className="btn btn-sm">View licence</Link>
       </div>
     </div>
   );

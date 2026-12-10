@@ -12,7 +12,7 @@ const samples = {
   "welcome-beatmaker": welcomeEmail({ name: "Kofi Sound", roles: ["beatmaker"] }),
   "welcome-studio": welcomeEmail({ name: "Efua Owusu", roles: ["studio_owner"] }),
   "sale": notificationEmail({ name: "Kofi Sound", type: "sale", title: "You made a sale 🎉", body: "Midnight in Osu — Premium lease · GHS 450.00", link: "/producer" }),
-  "order": notificationEmail({ name: "Ama Mensah", type: "order", title: "Your license is ready", body: "Order SR-7Q2K — downloads unlocked", link: "/orders/demo" }),
+  "order": notificationEmail({ name: "Ama Mensah", type: "order", title: "Your licence is ready", body: "Order SR-7Q2K — downloads unlocked", link: "/orders/demo" }),
   "booking": notificationEmail({ name: "Ama Mensah", type: "booking", title: "Session confirmed", body: "Your deposit for Accra Sound Lab is received.", link: "/library" }),
   "project": notificationEmail({ name: "Ama Mensah", type: "project", title: "New version: Mix v3", body: "Gold Coast Nights", link: "/projects" }),
   "project-invite": projectInviteEmail({ clientName: "Ama Mensah", studioName: "Accra Sound Lab", inviterName: "Efua Owusu", projectTitle: "Higher Ground (Single)", path: "/project-invite/sample-link-for-preview-only" }),

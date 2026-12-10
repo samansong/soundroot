@@ -45,7 +45,7 @@ export default async function BeatPage({ params }: { params: Promise<{ id: strin
 
       <section className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr)", gap: 22 }}>
         <div className="section-head" style={{ marginBottom: 0 }}>
-          <div><div className="eyebrow">Licensing</div><h2 style={{ marginTop: 8 }}>Choose your license</h2></div>
+          <div><div className="eyebrow">Licensing</div><h2 style={{ marginTop: 8 }}>Choose your licence</h2></div>
         </div>
         <LicensePicker beat={beat} signedIn={!!actor} paymentsOpen={paymentsOpen()} sellerReady={payeeReady({ producerProfileId: beat.producer.id })} />
       </section>
