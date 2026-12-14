@@ -10,6 +10,8 @@ import { ExactSecond, exactSecondScenes } from "./videos/ExactSecond";
 import { Licences, licenceScenes } from "./videos/Licences";
 import { Deposits, depositScenes } from "./videos/Deposits";
 import { Protected, protectedScenes } from "./videos/Protected";
+import { TUT_FPS } from "./tutorials/Tutorial";
+import { PayoutsTutorial, payoutFrames } from "./tutorials/Payouts";
 
 // Vertical 9:16 for TikTok, Reels, Shorts and WhatsApp Status. Length follows the voiceover.
 export const RemotionRoot: React.FC = () => {
@@ -26,6 +28,9 @@ export const RemotionRoot: React.FC = () => {
       <Composition id="SoundzRoot-07-Licences" component={Licences} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(licenceScenes)} />
       <Composition id="SoundzRoot-08-Deposits" component={Deposits} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(depositScenes)} />
       <Composition id="SoundzRoot-09-Protected" component={Protected} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(protectedScenes)} />
+    </Folder>
+    <Folder name="Tutorials">
+      <Composition id="Tutorial-01-Payouts" component={PayoutsTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={payoutFrames} />
     </Folder>
     </>
   );

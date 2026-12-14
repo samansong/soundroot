@@ -1,0 +1,236 @@
+{
+ "width": 1920,
+ "height": 1080,
+ "shots": [
+  {
+   "id": "p-dashboard",
+   "file": "tut/payouts/p-dashboard.jpg",
+   "target": {
+    "x": 738,
+    "y": 372,
+    "w": 86,
+    "h": 37
+   }
+  },
+  {
+   "id": "p-form",
+   "file": "tut/payouts/p-form.jpg",
+   "target": {
+    "x": 309,
+    "y": 575,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-network",
+   "file": "tut/payouts/p-network.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-type-02",
+   "file": "tut/payouts/p-type-02.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-type-04",
+   "file": "tut/payouts/p-type-04.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-type-06",
+   "file": "tut/payouts/p-type-06.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-type-08",
+   "file": "tut/payouts/p-type-08.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-type-10",
+   "file": "tut/payouts/p-type-10.jpg",
+   "target": {
+    "x": 309,
+    "y": 657,
+    "w": 590,
+    "h": 44
+   }
+  },
+  {
+   "id": "p-save",
+   "file": "tut/payouts/p-save.jpg",
+   "target": {
+    "x": 309,
+    "y": 739,
+    "w": 182,
+    "h": 42
+   }
+  },
+  {
+   "id": "p-saved",
+   "file": "tut/payouts/p-saved.jpg",
+   "target": {
+    "x": 309,
+    "y": 490,
+    "w": 590,
+    "h": 69
+   }
+  },
+  {
+   "id": "s-dashboard",
+   "file": "tut/payouts/s-dashboard.jpg",
+   "target": {
+    "x": 664,
+    "y": 220,
+    "w": 98,
+    "h": 37
+   }
+  },
+  {
+   "id": "s-form",
+   "file": "tut/payouts/s-form.jpg",
+   "target": {
+    "x": 309,
+    "y": 445,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-network",
+   "file": "tut/payouts/s-network.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-type-02",
+   "file": "tut/payouts/s-type-02.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-type-04",
+   "file": "tut/payouts/s-type-04.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-type-06",
+   "file": "tut/payouts/s-type-06.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-type-08",
+   "file": "tut/payouts/s-type-08.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-type-10",
+   "file": "tut/payouts/s-type-10.jpg",
+   "target": {
+    "x": 309,
+    "y": 526,
+    "w": 518,
+    "h": 44
+   }
+  },
+  {
+   "id": "s-save",
+   "file": "tut/payouts/s-save.jpg",
+   "target": {
+    "x": 309,
+    "y": 608,
+    "w": 182,
+    "h": 42
+   }
+  },
+  {
+   "id": "s-saved",
+   "file": "tut/payouts/s-saved.jpg",
+   "target": {
+    "x": 309,
+    "y": 337,
+    "w": 518,
+    "h": 69
+   }
+  },
+  {
+   "id": "b-dashboard",
+   "file": "tut/payouts/b-dashboard.jpg",
+   "target": {
+    "x": 717,
+    "y": 372,
+    "w": 86,
+    "h": 37
+   }
+  },
+  {
+   "id": "b-use",
+   "file": "tut/payouts/b-use.jpg",
+   "target": {
+    "x": 698,
+    "y": 513,
+    "w": 180,
+    "h": 34
+   }
+  },
+  {
+   "id": "b-saved",
+   "file": "tut/payouts/b-saved.jpg",
+   "target": {
+    "x": 309,
+    "y": 490,
+    "w": 590,
+    "h": 69
+   }
+  }
+ ]
+}
