@@ -55,10 +55,40 @@ function authorise(actorIn: Actor | null, owner: PayoutOwner) {
   return actor;
 }
 
+/** Studios this producer owns that already have a payout account they could reuse for beat sales. */
+function ownedStudioAccounts(userId: string) {
+  return all(
+    `SELECT s.id, s.name FROM memberships m JOIN studios s ON s.id=m.studio_id
+     WHERE m.user_id=? AND m.role='owner' AND m.revoked_at IS NULL ORDER BY s.name`, userId,
+  ).flatMap((st) => {
+    const a = payoutAccountFor({ kind: "studio", id: st.id });
+    return a ? [{ studioId: st.id as string, studioName: st.name as string, bankName: a.bankName, last4: a.last4, accountName: a.accountName }] : [];
+  });
+}
+
 export async function getPayoutSetup(actorIn: Actor | null, owner: PayoutOwner) {
-  authorise(actorIn, owner);
-  if (!paystackEnabled()) return { enabled: false as const, account: null, banks: [] };
-  return { enabled: true as const, account: payoutAccountFor(owner), banks: await payoutBanks() };
+  const actor = authorise(actorIn, owner);
+  if (!paystackEnabled()) return { enabled: false as const, account: null, banks: [], studioAccounts: [] };
+  const studioAccounts = owner.kind === "user" ? ownedStudioAccounts(actor.id) : [];
+  return { enabled: true as const, account: payoutAccountFor(owner), banks: await payoutBanks(), studioAccounts };
+}
+
+/** A producer who owns a studio can have beat sales paid to the studio's payout account, without re-entering it. */
+export function useStudioPayoutAccount(actorIn: Actor | null, studioId: string) {
+  const actor = requireVerified(authorise(actorIn, { kind: "user", id: requireActor(actorIn).id }));
+  requireStudio(actor, studioId, "finance");
+  if (!ownedStudioAccounts(actor.id).some((s) => s.studioId === studioId)) throw forbidden("Only a studio you own with a payout account can be used");
+  const src = one("SELECT * FROM payout_accounts WHERE owner_kind='studio' AND owner_id=? AND provider=?", studioId, paystackMode())!;
+  const copy = {
+    subaccount_code: src.subaccount_code, bank_code: src.bank_code, bank_name: src.bank_name, account_type: src.account_type,
+    account_last4: src.account_last4, account_name: src.account_name, updated_by: actor.id, updated_at: now(),
+  };
+  const existing = one("SELECT id FROM payout_accounts WHERE owner_kind='user' AND owner_id=? AND provider=?", actor.id, paystackMode());
+  if (existing) run(`UPDATE payout_accounts SET ${Object.keys(copy).map((k) => `${k}=?`).join(", ")} WHERE id=?`, ...Object.values(copy), existing.id);
+  else insert("payout_accounts", { id: uuid(), owner_kind: "user", owner_id: actor.id, provider: paystackMode(), ...copy, created_at: now() });
+  audit(actor.id, "payout_account.use_studio", "user", actor.id, { studioId, last4: copy.account_last4 });
+  notify(actor.id, "payout", existing ? "Payout account changed" : "Payout account added", `Beat sales now go to ${copy.account_name} · ${copy.bank_name} ending ${copy.account_last4} (your studio's account). If this wasn't you, contact support now.`, "/producer");
+  return payoutAccountFor({ kind: "user", id: actor.id })!;
 }
 
 const accountInput = z.object({
@@ -81,7 +111,10 @@ export async function savePayoutAccount(actorIn: Actor | null, owner: PayoutOwne
     ? one("SELECT display_name n FROM producer_profiles WHERE user_id=?", owner.id)?.n ?? actor.name
     : one("SELECT name n FROM studios WHERE id=?", owner.id)!.n;
   const existing = one("SELECT * FROM payout_accounts WHERE owner_kind=? AND owner_id=? AND provider=?", owner.kind, owner.id, paystackMode());
-  const sub = await upsertSubaccount(existing?.subaccount_code ?? null, { businessName: `${name} (SoundzRoot)`, bankCode: d.bankCode, accountNumber: d.accountNumber, email: actor.email });
+  // If this Paystack account is shared (a producer using their studio's account), changing it here must not move the
+  // other one's money too: create a separate Paystack account instead of editing the shared one.
+  const shared = existing && one("SELECT 1 FROM payout_accounts WHERE subaccount_code=? AND id<>?", existing.subaccount_code, existing.id);
+  const sub = await upsertSubaccount(existing && !shared ? existing.subaccount_code : null, { businessName: `${name} (SoundzRoot)`, bankCode: d.bankCode, accountNumber: d.accountNumber, email: actor.email });
   const row = {
     subaccount_code: sub.subaccountCode, bank_code: bank.code, bank_name: bank.name, account_type: bank.type,
     account_last4: d.accountNumber.slice(-4), account_name: sub.accountName || accountName, updated_by: actor.id, updated_at: now(),

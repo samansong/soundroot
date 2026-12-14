@@ -5,7 +5,8 @@ import { api, useAsync } from "@/components/ui";
 
 type Bank = { code: string; name: string; type: "mobile_money" | "bank" };
 type Account = { bankName: string; accountType: string; last4: string; accountName: string; updatedAt: string };
-type Setup = { enabled: boolean; account: Account | null; banks: Bank[] };
+type StudioAccount = { studioId: string; studioName: string; bankName: string; last4: string; accountName: string };
+type Setup = { enabled: boolean; account: Account | null; banks: Bank[]; studioAccounts?: StudioAccount[] };
 
 export function PayoutAccountForm({ studioId, who = "you" }: { studioId?: string; who?: string }) {
   const url = `/api/v1/payouts/account${studioId ? `?studioId=${encodeURIComponent(studioId)}` : ""}`;
@@ -30,8 +31,26 @@ export function PayoutAccountForm({ studioId, who = "you" }: { studioId?: string
     await load();
   }, "Payout account saved");
 
+  const useStudio = (s: StudioAccount) => run(async () => {
+    await api(url, { method: "POST", json: { useStudioId: s.studioId } });
+    await load();
+  }, "Beat sales will be paid to your studio's account");
+  // Studio accounts the producer could reuse, other than the one already in use.
+  const reusable = (setup.studioAccounts ?? []).filter((s) => !(setup.account && s.last4 === setup.account.last4 && s.bankName === setup.account.bankName));
+
   return (
     <div className="stack">
+      {reusable.length > 0 && (!setup.account || editing) && (
+        <div className="card flat stack" style={{ gap: 8 }}>
+          {reusable.map((s) => (
+            <div key={s.studioId} className="row" style={{ gap: 12, justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div className="small">Use <b>{s.studioName}</b>&apos;s account<div className="xs muted">{s.accountName} · {s.bankName} ending {s.last4}</div></div>
+              <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => useStudio(s)}>Use my studio&apos;s account</button>
+            </div>
+          ))}
+          <span className="xs muted">Or add a different account below.</span>
+        </div>
+      )}
       {setup.account && !editing ? (
         <>
           <div className="notice ok">

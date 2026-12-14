@@ -776,6 +776,8 @@ test("Paystack: seller payout account, split checkout, confirmation counted once
   const refunds: { id: number; amount: number; status: string; currency: string; ref: string }[] = [];
   let initBody: any = null;
   let nextId = 1000;
+  let subCount = 0;
+  const subUpdates: string[] = [];
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = new URL(String(input));
     assert.equal(url.host, "api.paystack.co");
@@ -785,7 +787,8 @@ test("Paystack: seller payout account, split checkout, confirmation counted once
     const p = url.pathname;
     if (p === "/bank") return ok([{ code: "MTN", name: "MTN", type: "mobile_money" }, { code: "040100", name: "GCB Bank Limited", type: "ghipss" }]);
     if (p === "/bank/resolve") return ok({ account_name: "KOFI MENSAH", account_number: url.searchParams.get("account_number") });
-    if (p === "/subaccount") return ok({ subaccount_code: "ACCT_test123", account_name: "KOFI MENSAH" });
+    if (p === "/subaccount") return ok({ subaccount_code: subCount++ ? `ACCT_test${nextId++}` : "ACCT_test123", account_name: "KOFI MENSAH" });
+    if (p.startsWith("/subaccount/") && init?.method === "PUT") { subUpdates.push(decodeURIComponent(p.split("/").pop()!)); return ok({ subaccount_code: decodeURIComponent(p.split("/").pop()!), account_name: "KOFI MENSAH" }); }
     if (p === "/transaction/initialize") {
       initBody = body;
       txns.set(body.reference, { id: nextId++, status: "ongoing", amount: body.amount });
@@ -893,6 +896,28 @@ test("Paystack: seller payout account, split checkout, confirmation counted once
     assert.equal(billing.getOrder(buyer, o2).status, "partially_refunded");
     assert.equal(one("SELECT refunded_minor v FROM orders WHERE id=?", o2).v, 5000);
     assert.ok(billing.getOrder(buyer, o2).items[0].entitlement);
+
+    // A producer who owns a studio can reuse the studio's payout account for beat sales.
+    let both = mk("producer-studio@test.dev", ["beatmaker", "studio_owner"]);
+    const sid = crypto.randomUUID();
+    run("INSERT INTO studios (id, owner_user_id, name, slug, timezone, open_hour, close_hour, deposit_pct, created_at) VALUES (?,?,?,?, 'Africa/Accra', 0, 24, 30, ?)", sid, both.id, "Both Studio", "both-studio", new Date().toISOString());
+    run("INSERT INTO memberships (id, studio_id, user_id, role, can_view_finance, created_at) VALUES (?,?,?,'owner',1,?)", crypto.randomUUID(), sid, both.id, new Date().toISOString());
+    both = fresh(both);
+    assert.deepEqual((await payouts.getPayoutSetup(both, { kind: "user", id: both.id })).studioAccounts, []);
+    const studioAcct = await payouts.savePayoutAccount(both, { kind: "studio", id: sid }, { bankCode: "MTN", accountNumber: "0241113794" });
+    const offered = (await payouts.getPayoutSetup(both, { kind: "user", id: both.id })).studioAccounts;
+    assert.deepEqual(offered.map((s) => [s.studioName, s.last4]), [["Both Studio", "3794"]]);
+    // Not for another producer, nor for a studio they don't own.
+    assert.throws(() => payouts.useStudioPayoutAccount(producer, sid), /not a member/);
+    const used = payouts.useStudioPayoutAccount(both, sid);
+    assert.equal(used.subaccountCode, studioAcct.subaccountCode);
+    assert.equal(used.last4, "3794");
+    // Changing the producer's account afterwards gets its own Paystack account; the studio's is left alone.
+    const before = subUpdates.length;
+    const mine = await payouts.savePayoutAccount(both, { kind: "user", id: both.id }, { bankCode: "MTN", accountNumber: "0559998888" });
+    assert.equal(subUpdates.length, before);
+    assert.notEqual(mine.subaccountCode, studioAcct.subaccountCode);
+    assert.equal(payouts.payoutAccountFor({ kind: "studio", id: sid })!.last4, "3794");
   } finally {
     globalThis.fetch = realFetch;
     delete env.PAYSTACK_SECRET_KEY;
