@@ -8,7 +8,7 @@ import { type Actor, hasRole, requireActor, requireRole, requireVerified } from 
 import { AppError, badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { acceptedOfferForCheckout, settleOffersAfterExclusiveSale } from "./offers.ts";
-import { BEAT_COMMISSION_BPS, BOOKING_COMMISSION_BPS, PROVIDER_FEE_BPS, bps, formatMoney } from "../money.ts";
+import { BEAT_COMMISSION_BPS, STUDIO_COMMISSION_BPS, PROVIDER_FEE_BPS, bps, formatMoney } from "../money.ts";
 import { signUrl } from "../storage.ts";
 import { registerJob, registerSweep, enqueue } from "../queue.ts";
 import { COPYRIGHT_NOTICE, type LicenseTerms } from "./catalog.ts";
@@ -182,9 +182,9 @@ export function startCheckout(actorIn: Actor | null, input: unknown) {
 
 const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
-/** The commission SoundzRoot keeps from an order: 12% on beats, 7% on platform bookings, nothing on project balances. */
+/** The commission SoundzRoot keeps from an order: 12% on beats, 20% on studio payments (bookings and project balances). */
 function commissionFor(order: any) {
-  return bps(order.total_minor, order.kind === "beat" ? BEAT_COMMISSION_BPS : order.kind === "booking" ? BOOKING_COMMISSION_BPS : 0);
+  return bps(order.total_minor, order.kind === "beat" ? BEAT_COMMISSION_BPS : STUDIO_COMMISSION_BPS);
 }
 
 /** Starts (or reuses) the Paystack checkout for a payment and returns the page to send the buyer to. */
@@ -418,8 +418,8 @@ function writeLedger(order: any, paymentId: string, providerFee: number) {
       ? one("SELECT studio_id, source FROM bookings WHERE id=?", order.booking_id)!.studio_id
       : one("SELECT studio_id FROM projects WHERE id=?", order.project_id)!.studio_id;
     sellerAccount = `studio:${studioId}`;
-    // Only platform-originated bookings carry commission; project balances for studio-owned clients don't (no double charging).
-    commissionBps = order.kind === "booking" ? BOOKING_COMMISSION_BPS : 0;
+    // Studio payments made online (booking deposits and project balances): SoundzRoot 20%, studio 80%.
+    commissionBps = STUDIO_COMMISSION_BPS;
   }
   const gross = order.total_minor;
   const commission = bps(gross, commissionBps);

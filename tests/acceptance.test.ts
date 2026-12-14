@@ -922,3 +922,18 @@ test("Genres: only listed genres are accepted, in the list's spelling; older bea
   catalog.updateBeat(producer, id, { genre: "praise" });
   assert.equal(one("SELECT genre FROM beats WHERE id=?", id).genre, "Praise");
 });
+
+test("Studio payments made online are split 20% SoundzRoot / 80% studio (less the payment fee)", () => {
+  const rows = all(
+    `SELECT o.kind, o.total_minor,
+       (SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.entry_type='platform_fee') fee,
+       (SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.entry_type='provider_fee') provider,
+       (SELECT SUM(amount_minor) FROM ledger_entries l WHERE l.order_id=o.id AND l.entry_type='seller_payable') seller
+     FROM orders o WHERE o.kind IN ('booking','project') AND o.paid_at IS NOT NULL AND o.reference NOT LIKE 'CASH-%'`,
+  );
+  assert.ok(rows.some((r) => r.kind === "project") && rows.some((r) => r.kind === "booking"), "the suite pays at least one booking and one project");
+  for (const r of rows) {
+    assert.equal(r.fee, Math.round(r.total_minor * 0.2), `${r.kind}: 20% commission`);
+    assert.equal(r.seller, r.total_minor - r.fee - r.provider, `${r.kind}: studio gets the rest`);
+  }
+});

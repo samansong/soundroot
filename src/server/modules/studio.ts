@@ -6,7 +6,7 @@ import { addMinutes, all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, loadActor, membershipFor, requireActor, requireStudio, requireVerified } from "../auth.ts";
 import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
-import { bps, BOOKING_COMMISSION_BPS, formatMoney } from "../money.ts";
+import { bps, STUDIO_COMMISSION_BPS, formatMoney } from "../money.ts";
 import { createBookingOrderTx } from "./billing.ts";
 import { studioPhotos } from "./studio-photos.ts";
 import { registerSweep } from "../queue.ts";
@@ -500,7 +500,7 @@ export function studioReport(actorIn: Actor | null, studioId: string, input: unk
       platformFeesMinor: platformFees,
       expensesMinor: expenses.reduce((a, e) => a + e.amount_minor, 0),
       netMinor: ledger("'seller_payable','refund'") - expenses.reduce((a, e) => a + e.amount_minor, 0),
-      commissionNote: `Platform commission (${BOOKING_COMMISSION_BPS / 100}%) applies only to bookings made through SoundzRoot. Walk-ins and your own clients are never charged.`,
+      commissionNote: `SoundzRoot keeps ${STUDIO_COMMISSION_BPS / 100}% of payments made online through SoundzRoot (booking deposits and project balances); the studio receives the rest, less the payment fee. Walk-ins and cash payments you record yourself are never charged.`,
     },
     bookings,
     expenses,

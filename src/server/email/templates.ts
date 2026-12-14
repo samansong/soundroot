@@ -126,7 +126,7 @@ const STEPS: Record<string, { icon: string; color: string; title: string; text: 
   ],
   studio_owner: [
     { icon: "🗓️", color: C.gold, title: "Set your availability", text: "Rooms, services and opening hours — the calendar can't double-book.", href: "/studio" },
-    { icon: "👥", color: C.teal, title: "Bring your team & clients", text: "Invite engineers, and add your existing clients at 0% commission.", href: "/studio" },
+    { icon: "👥", color: C.teal, title: "Bring your team & clients", text: "Invite engineers, and keep your existing clients and walk-ins in one place, free.", href: "/studio" },
     { icon: "📈", color: C.plum, title: "See real revenue", text: "Deposits, balances and cash collected, ready to export.", href: "/studio" },
   ],
   engineer: [
