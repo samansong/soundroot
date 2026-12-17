@@ -8,10 +8,11 @@ import { Waveform } from "@/components/visuals";
 import { TierCard, type TierRow } from "./LicenseEditor";
 import { CoverArtField } from "./CoverArtField";
 import { PayoutAccountForm } from "@/components/PayoutAccountForm";
+import { ChallengesTab } from "./ChallengesTab";
 import { GenreSelect } from "@/components/GenreSelect";
 
 type Catalog = { profile: any; beats: any[]; stats: { published: number; sales: number; netMinor: number; availableMinor: number } };
-type Tab = "catalog" | "upload" | "licenses" | "offers" | "sales" | "payouts" | "profile";
+type Tab = "catalog" | "upload" | "licenses" | "offers" | "challenges" | "sales" | "payouts" | "profile";
 type Template = { tier: string; enabled: boolean; priceMinor: number; priceMode: "fixed" | "offer"; terms: TierRow["terms"]; custom: boolean };
 
 export function ProducerDashboard({ paymentsOpen = true, paystackOn = false }: { paymentsOpen?: boolean; paystackOn?: boolean }) {
@@ -22,8 +23,8 @@ export function ProducerDashboard({ paymentsOpen = true, paystackOn = false }: {
   const [pendingOffers, setPendingOffers] = useState(0);
   const loadOffers = useCallback(() => api<any[]>("/api/v1/producer/offers").then((o) => setPendingOffers(o.filter((x) => x.status === "pending").length)).catch(() => {}), []);
   useEffect(() => { void loadOffers(); }, [loadOffers]);
-  // Deep link from offer notifications: /producer?tab=offers
-  useEffect(() => { if (new URLSearchParams(location.search).get("tab") === "offers") setTab("offers"); }, []);
+  // Deep links: /producer?tab=offers (offer notifications) and ?tab=challenges
+  useEffect(() => { const t = new URLSearchParams(location.search).get("tab"); if (t === "offers" || t === "challenges") setTab(t); }, []);
   const load = useCallback(async () => {
     const [c, s] = await Promise.all([api<Catalog>("/api/v1/producer"), api("/api/v1/producer/sales")]);
     setData(c); setSales(s);
@@ -51,11 +52,12 @@ export function ProducerDashboard({ paymentsOpen = true, paystackOn = false }: {
           ? <div className="card stat"><div className="label-sm">Payouts</div><div className="value teal" style={{ fontSize: "1.3rem" }}>Automatic</div><div className="delta muted">each sale, to your account</div></div>
           : <div className="card stat"><div className="label-sm">Available to pay out</div><div className="value teal">{money(data.stats.availableMinor)}</div></div>}
       </div>
-      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licences" }, { value: "offers", label: pendingOffers ? `Offers (${pendingOffers})` : "Offers" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
+      <Tabs value={tab} onChange={setTab} items={[{ value: "catalog", label: "My beats" }, { value: "upload", label: editing ? "Edit beat" : "Upload" }, { value: "licenses", label: "Licences" }, { value: "offers", label: pendingOffers ? `Offers (${pendingOffers})` : "Offers" }, { value: "challenges", label: "Challenges" }, { value: "sales", label: "Sales" }, { value: "payouts", label: "Payouts" }, { value: "profile", label: "Profile" }]} />
       {tab === "catalog" && <CatalogTable beats={data.beats} reload={load} onEdit={(id) => { setEditing(id); setTab("upload"); }} />}
       {tab === "upload" && <UploadWizard key={editing ?? "new"} beat={data.beats.find((b) => b.id === editing)} reload={load} done={() => { setEditing(null); setTab("catalog"); }} />}
       {tab === "licenses" && <LicenseDefaults reload={load} />}
       {tab === "offers" && <OffersInbox onChange={loadOffers} />}
+      {tab === "challenges" && <ChallengesTab beats={data.beats} />}
       {tab === "sales" && sales && <Sales rows={sales.rows} />}
       {tab === "payouts" && sales && <Payouts data={data} payouts={sales.payouts} reload={load} paymentsOpen={paymentsOpen} paystackOn={paystackOn} />}
       {tab === "profile" && <Profile profile={data.profile} reload={load} />}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Actor } from "@/server/auth";
-import { IconBag, IconBell, IconChart, IconFolder, IconGrid, IconHome, IconLogout, IconMic, IconSearch, IconShield, IconUser, IconWave, Logo } from "./icons";
+import { IconBag, IconBell, IconChart, IconFolder, IconGrid, IconHome, IconLogout, IconMic, IconSearch, IconShield, IconStar, IconUser, IconWave, Logo } from "./icons";
 import { PlayerBar } from "./PlayerBar";
 import { api, Avatar, ToastProvider } from "./ui";
 import { Ambient } from "./visuals";
@@ -21,6 +21,7 @@ export function Shell({ actor, children }: { actor: Actor | null; children: Reac
   const nav = [
     { href: "/", label: "Home", icon: IconHome },
     { href: "/beats", label: "Explore beats", icon: IconWave },
+    { href: "/challenges", label: "Challenges", icon: IconStar },
     { href: "/studios", label: "Find studios", icon: IconMic },
     ...(actor ? [{ href: "/projects", label: "My projects", icon: IconFolder }, { href: "/library", label: "Library", icon: IconBag }] : []),
   ];
@@ -29,6 +30,8 @@ export function Shell({ actor, children }: { actor: Actor | null; children: Reac
     ...(studio ? [{ href: "/studio", label: "Studio workspace", icon: IconChart }] : []),
     ...(actor?.roles.includes("admin") ? [{ href: "/admin", label: "Admin", icon: IconShield }] : []),
   ];
+  // Phones have room for five: the fifth is the workspace, or projects for artists, or sign in.
+  const fifth = work[0] ?? (actor ? nav[4] : { href: "/login", label: "Sign in", icon: IconUser });
   return (
     <ToastProvider>
       <Ambient />
@@ -56,7 +59,7 @@ export function Shell({ actor, children }: { actor: Actor | null; children: Reac
         </div>
       </div>
       <nav className="mobile-nav" aria-label="Mobile">
-        {[...nav.slice(0, 4), ...(work[0] ? [work[0]] : actor ? [] : [{ href: "/login", label: "Sign in", icon: IconUser }])].map((n) => (
+        {[...nav.slice(0, 4), fifth].map((n) => (
           <Link key={n.href} href={n.href} className={is(n.href) ? "active" : ""}><n.icon />{n.label.split(" ").slice(-1)[0]}</Link>
         ))}
       </nav>
@@ -162,6 +165,7 @@ function AccountMenu({ actor }: { actor: Actor }) {
             <div className="row wrap" style={{ gap: 4, marginTop: 8 }}>{actor.roles.map((r) => <span key={r} className="badge neutral plain">{r.replace("_", " ")}</span>)}</div>
           </div>
           <div className="divider" />
+          <Link className="pop-item" href="/projects" onClick={() => setOpen(false)}>My projects</Link>
           <Link className="pop-item" href="/library" onClick={() => setOpen(false)}>Purchases & bookings</Link>
           {!actor.roles.includes("beatmaker") && (
             <button className="pop-item btn-ghost" style={{ width: "100%", textAlign: "left", border: "none", cursor: "pointer", background: "none" }} onClick={async () => { await api("/api/v1/me", { method: "POST", json: { role: "beatmaker" } }); router.push("/producer"); router.refresh(); }}>

@@ -39,6 +39,7 @@ export default async function BeatPage({ params }: { params: Promise<{ id: strin
               <span className="muted">{beat.plays.toLocaleString()} plays</span>
             </div>
             <BeatHeroPlayer beat={beat} />
+            {beat.challenge && <Link href={`/challenges/${beat.challenge.id}`} className="notice info">🎤 This beat is in a challenge: <b>{beat.challenge.title}</b>. Take a look</Link>}
           </div>
         </div>
       </section>

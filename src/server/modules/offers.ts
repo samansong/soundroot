@@ -1,6 +1,7 @@
 // Negotiable exclusives: when a producer sets the Exclusive license to "open to offers", buyers send an offer
 // (an amount and/or a message). The producer accepts at a final price or declines. An accepted offer lets that
 // buyer check out the exclusive at the agreed price within 72 hours, through the normal hold + payment flow.
+import { liveChallenge } from "./challenge-lock.ts";
 import { z } from "zod";
 import { addMinutes, all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, requireActor, requireRole, requireVerified } from "../auth.ts";
@@ -64,6 +65,7 @@ export function respondOffer(actorIn: Actor | null, offerId: string, input: unkn
       return shape(one(`${SELECT} WHERE x.id=?`, offerId));
     }
     if (o.beat_status !== "published") throw conflict("This beat is no longer on sale");
+    if (liveChallenge(o.beat_id)) throw conflict("This beat is in a challenge. You can accept exclusive offers once the challenge ends");
     const lic = one("SELECT is_current FROM license_versions WHERE id=?", o.license_version_id);
     if (!lic?.is_current) throw conflict("You changed this beat's exclusive licence since the offer — ask the buyer to send a new one");
     const finalMinor = d.amount ? Math.round(d.amount * 100) : o.amount_minor;

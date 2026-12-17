@@ -571,3 +571,74 @@ CREATE TABLE IF NOT EXISTS share_feedback (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS share_feedback_version ON share_feedback(version_id, created_at);
+
+-- Beat challenges: a producer opens a beat, artists record on it, listeners vote on pairs, the producer picks the winner.
+CREATE TABLE IF NOT EXISTS challenges (
+  id TEXT PRIMARY KEY,
+  beat_id TEXT NOT NULL REFERENCES beats(id),
+  host_user_id TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  brief TEXT NOT NULL DEFAULT '',
+  extra_prize TEXT NOT NULL DEFAULT '',
+  -- The licence the winner receives, fixed at launch to one immutable version.
+  prize_license_version_id TEXT NOT NULL REFERENCES license_versions(id),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','voting','judging','finished','cancelled')),
+  entries_close_at TEXT NOT NULL,
+  voting_close_at TEXT NOT NULL,
+  judge_by_at TEXT NOT NULL,
+  winner_entry_id TEXT,
+  winner_order_id TEXT REFERENCES orders(id),
+  decided_by TEXT CHECK (decided_by IN ('host','fans')),
+  cancel_reason TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS challenges_status ON challenges(status, entries_close_at);
+-- One live challenge per beat.
+CREATE UNIQUE INDEX IF NOT EXISTS challenges_live_beat ON challenges(beat_id) WHERE status IN ('open','voting','judging');
+
+CREATE TABLE IF NOT EXISTS challenge_participants (
+  challenge_id TEXT NOT NULL REFERENCES challenges(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  -- Exactly the challenge licence this artist accepted.
+  terms_json TEXT NOT NULL,
+  accepted_at TEXT NOT NULL,
+  PRIMARY KEY (challenge_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS challenge_entries (
+  id TEXT PRIMARY KEY,
+  challenge_id TEXT NOT NULL REFERENCES challenges(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  artist_name TEXT NOT NULL,   -- shown publicly; defaults to the account name
+  stream_asset_id TEXT REFERENCES assets(id),
+  pending_asset_id TEXT,
+  error TEXT,
+  waveform_json TEXT,
+  duration_ms INTEGER,
+  cover_asset_id TEXT REFERENCES assets(id),
+  cover_thumb_asset_id TEXT REFERENCES assets(id),
+  hue INTEGER NOT NULL DEFAULT 168,
+  art_seed INTEGER NOT NULL DEFAULT 1,
+  removed_at TEXT,
+  removed_reason TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (challenge_id, user_id)
+);
+
+-- A pair shown to one listener. It becomes a vote when winner_entry_id is set. Each listener sees a pair once.
+CREATE TABLE IF NOT EXISTS challenge_matchups (
+  id TEXT PRIMARY KEY,
+  challenge_id TEXT NOT NULL REFERENCES challenges(id),
+  voter_id TEXT NOT NULL REFERENCES users(id),
+  pair_key TEXT NOT NULL,
+  entry_a TEXT NOT NULL REFERENCES challenge_entries(id),
+  entry_b TEXT NOT NULL REFERENCES challenge_entries(id),
+  winner_entry_id TEXT REFERENCES challenge_entries(id),
+  skipped_at TEXT,
+  served_at TEXT NOT NULL,
+  voted_at TEXT,
+  UNIQUE (voter_id, pair_key)
+);
+CREATE INDEX IF NOT EXISTS challenge_matchups_challenge ON challenge_matchups(challenge_id, voted_at);

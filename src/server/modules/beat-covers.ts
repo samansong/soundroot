@@ -14,7 +14,7 @@ const FULL_PX = 1400;
 const THUMB_PX = 400;
 const MIN_PX = 500;
 
-function removeAssets(...ids: (string | null)[]) {
+export function removeAssets(...ids: (string | null)[]) {
   for (const id of ids) {
     if (!id) continue;
     const a = one("SELECT object_key FROM assets WHERE id=?", id);
@@ -34,26 +34,29 @@ function hueOf({ r, g, b }: { r: number; g: number; b: number }) {
   return Math.round((h * 60 + 360) % 360);
 }
 
-export async function setBeatCover(actorIn: Actor | null, beatId: string, file: { name: string; type: string; data: Uint8Array }) {
-  const { actor, beat } = ownBeat(actorIn, beatId);
-  if (["exclusive_sold", "taken_down"].includes(beat.status)) throw conflict("This listing is locked");
+/** Validate an uploaded image and return it as square WebP (full and thumb) plus its accent hue. */
+export async function encodeCover(file: { data: Uint8Array }) {
   if (file.data.byteLength > MAX_COVER_BYTES) throw badRequest("Cover art can be up to 15 MB");
   if (file.data.byteLength < 100 || scan(file.data) !== "clean") throw badRequest("That file doesn't look like an image");
-
-  let full: Buffer, thumb: Buffer, hue: number | null;
   try {
     const src = sharp(Buffer.from(file.data), { failOn: "error", limitInputPixels: 80_000_000 }).rotate();
     const meta = await src.metadata();
     if (!meta.width || !meta.height) throw new Error("no dimensions");
     if (Math.min(meta.width, meta.height) < MIN_PX) throw badRequest(`Cover art must be at least ${MIN_PX}×${MIN_PX}px (square works best)`);
     // Square crop, keeping the most interesting part of non-square images.
-    full = await src.clone().resize(FULL_PX, FULL_PX, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
-    thumb = await sharp(full).resize(THUMB_PX, THUMB_PX).webp({ quality: 76 }).toBuffer();
-    hue = hueOf((await sharp(thumb).stats()).dominant);
+    const full = await src.clone().resize(FULL_PX, FULL_PX, { fit: "cover", position: sharp.strategy.attention, withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
+    const thumb = await sharp(full).resize(THUMB_PX, THUMB_PX).webp({ quality: 76 }).toBuffer();
+    return { full, thumb, hue: hueOf((await sharp(thumb).stats()).dominant) };
   } catch (e: any) {
     if (e?.status) throw e;
     throw badRequest("Couldn't read that image — upload a JPG, PNG, WebP or HEIC file");
   }
+}
+
+export async function setBeatCover(actorIn: Actor | null, beatId: string, file: { name: string; type: string; data: Uint8Array }) {
+  const { actor, beat } = ownBeat(actorIn, beatId);
+  if (["exclusive_sold", "taken_down"].includes(beat.status)) throw conflict("This listing is locked");
+  const { full, thumb, hue } = await encodeCover(file);
   const a = putObject({ ownerId: actor.id, kind: "cover", filename: `cover-${beatId.slice(0, 8)}.webp`, mime: "image/webp", data: full });
   const t = putObject({ ownerId: actor.id, kind: "cover", filename: `cover-${beatId.slice(0, 8)}-thumb.webp`, mime: "image/webp", data: thumb });
   run("UPDATE beats SET cover_asset_id=?, cover_thumb_asset_id=?, hue=COALESCE(?, hue) WHERE id=?", a.id, t.id, hue, beatId);

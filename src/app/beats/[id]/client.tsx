@@ -12,7 +12,7 @@ interface License {
   terms: { summary: string; permittedUses: string[]; distributionLimit: number | null; streamLimit: number | null; musicVideos: number | null; commercial: boolean; creditRequired: string; term: string; territory: string; includedFiles: string[]; exclusive: boolean };
 }
 type Offer = { id: string; status: string; amountMinor: number | null; acceptedMinor: number | null; message: string; sellerNote: string; expiresAt: string | null; licenseVersionId: string };
-type Beat = BeatLite & { licenses: License[]; status: string; exclusiveOnHold: boolean; isOwner: boolean; durationMs: number | null; myOffer?: Offer | null; openOffers?: number };
+type Beat = BeatLite & { licenses: License[]; status: string; exclusiveOnHold: boolean; challenge?: { id: string; title: string } | null; isOwner: boolean; durationMs: number | null; myOffer?: Offer | null; openOffers?: number };
 
 export function BeatHeroPlayer({ beat }: { beat: Beat }) {
   const current = usePlayer((s) => s.track?.id === beat.id);
@@ -54,6 +54,7 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
     requestAnimationFrame(() => document.querySelector(".license-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const available = beat.status === "published" && !beat.isOwner;
+  const inChallenge = chosen?.tier === "exclusive" && !!beat.challenge;
 
   const checkout = () => run(async () => {
     if (!signedIn) { router.push(`/login?next=/beats/${beat.id}`); return; }
@@ -116,7 +117,9 @@ export function LicensePicker({ beat, signedIn, paymentsOpen = true, sellerReady
             <div className="row between"><b style={{ fontSize: "1.1rem" }}>{chosen.name}</b><span className="xs muted">v{chosen.version}</span></div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: "2.4rem", fontWeight: 700 }}>{chosen.priceMinor ? money(chosen.priceMinor) : "Free"}</div>
             <div className="muted small">Pay with Mobile Money (MTN, Telecel, AirtelTigo) or card. Licence PDF and downloads unlock as soon as the payment is verified.</div>
-            {available && chosen.priceMinor > 0 && !paymentsOpen ? (
+            {available && inChallenge ? (
+              <div className="notice info">This beat is in a challenge, so its exclusive isn't for sale until the challenge ends.</div>
+            ) : available && chosen.priceMinor > 0 && !paymentsOpen ? (
               <div className="notice info">Online payments are coming soon. Preview this beat now, and check back shortly to license it.</div>
             ) : available && chosen.priceMinor > 0 && !sellerReady ? (
               <div className="notice info">{beat.isOwner ? "Add where you get paid (Producer studio → Payouts) so buyers can license this beat." : "This producer is finishing their payment setup. Check back soon to license this beat."}</div>

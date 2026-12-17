@@ -260,7 +260,7 @@ test("Email preferences: categories can be switched off; account and safety emai
   const prefs = await import("../src/server/email/prefs.ts");
   const u = mk("prefs@soundroot.test", ["artist", "beatmaker"]);
   // Everything on by default.
-  assert.deepEqual(prefs.getEmailPrefs(u.id), { all: true, sales: true, orders: true, bookings: true, projects: true, offers: true });
+  assert.deepEqual(prefs.getEmailPrefs(u.id), { all: true, sales: true, orders: true, bookings: true, projects: true, offers: true, challenges: true });
   assert.equal(prefs.notificationEmailAllowed(u.id, "sale"), true);
   // Turn one category off.
   prefs.setEmailPrefs(u.id, { sales: false });
@@ -961,4 +961,163 @@ test("Studio payments made online are split 20% SoundzRoot / 80% studio (less th
     assert.equal(r.fee, Math.round(r.total_minor * 0.2), `${r.kind}: 20% commission`);
     assert.equal(r.seller, r.total_minor - r.fee - r.provider, `${r.kind}: studio gets the rest`);
   }
+});
+
+test("Beat challenge: join, download, enter, blind pair votes, producer picks from the top, winner gets a certified licence", async () => {
+  const ch = await import("../src/server/modules/challenges.ts");
+  const song = (sec: number, f = 220) => {
+    const ch1 = new Float32Array(8000 * sec).map((_, i) => 0.3 * Math.sin((2 * Math.PI * f * i) / 8000));
+    return encodeWav({ sampleRate: 8000, channels: [ch1] });
+  };
+  const file = (data: Uint8Array) => ({ name: "song.wav", type: "audio/wav", data });
+  const soon = (id: string, col: string) => run(`UPDATE challenges SET ${col}=? WHERE id=?`, "2020-01-01T00:00:00.000Z", id);
+  const status = (id: string) => one("SELECT status FROM challenges WHERE id=?", id).status;
+
+  // A published beat with a basic and an exclusive licence.
+  const bid = catalog.createBeat(producer, { title: "Challenge Beat", genre: "Afrobeats", bpm: 104, key: "C minor" }).id;
+  catalog.attachBeatAudio(producer, bid, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  catalog.attachBeatAudio(producer, bid, "stems", { name: "s.zip", type: "application/zip", data: zip() });
+  catalog.setLicenses(producer, bid, [{ tier: "free", enabled: true, price: 0 }, { tier: "basic", enabled: true, price: 100 }, { tier: "exclusive", enabled: true, price: 2000 }]);
+  await drain();
+  const licOf = (tier: string) => one("SELECT id FROM license_versions WHERE beat_id=? AND tier=? AND is_current=1", bid, tier).id as string;
+  const input = { beatId: bid, title: "Ride the beat", prizeLicenseVersionId: licOf("basic"), extraPrize: "A two-hour studio session" };
+  rejects(() => ch.createChallenge(producer, input), 400); // not published yet
+  catalog.setBeatStatus(producer, bid, "publish", true);
+  rejects(() => ch.createChallenge(buyerA, input), 403);
+  rejects(() => ch.createChallenge(producer, { ...input, prizeLicenseVersionId: licOf("free") }), 400);
+  rejects(() => ch.createChallenge(producer, { ...input, prizeLicenseVersionId: lic("basic") }), 400); // another beat's licence
+  const { id } = ch.createChallenge(producer, input);
+  rejects(() => ch.createChallenge(producer, input), 409); // one live challenge per beat
+
+  // While it runs the beat stays listed and the exclusive can't be sold from under it; other licences still sell.
+  rejects(() => catalog.setBeatStatus(producer, bid, "unpublish"), 409);
+  rejects(() => billing.createBeatOrder(buyerA, { licenseVersionId: licOf("exclusive"), acceptTerms: true }), 409);
+  assert.ok(billing.createBeatOrder(buyerA, { licenseVersionId: licOf("basic"), acceptTerms: true }).orderId);
+
+  // Joining: needs a confirmed email and the licence accepted; the producer can't enter.
+  const [ama, yaw, esi] = ["ama", "yaw", "esi"].map((n) => mk(`${n}@challenge.test`, ["artist"]));
+  rejects(() => ch.joinChallenge(null, id, true), 401);
+  rejects(() => ch.joinChallenge({ ...ama, emailVerified: false }, id, true), 403);
+  rejects(() => ch.joinChallenge(ama, id, false), 400);
+  rejects(() => ch.joinChallenge(producer, id, true), 400);
+  rejects(() => ch.downloadChallengeBeat(ama, id), 403);
+  rejects(() => ch.submitEntry(ama, id, file(song(50)), "Too early"), 403);
+  for (const a of [ama, yaw, esi]) ch.joinChallenge(a, id, true);
+  ch.joinChallenge(ama, id, true); // joining twice is harmless
+  assert.equal(ch.getChallenge(ama, id).counts.joined, 3);
+  assert.ok(ch.downloadChallengeBeat(ama, id).url.includes("d=attachment"));
+  assert.match(one("SELECT terms_json FROM challenge_participants WHERE user_id=?", ama.id).terms_json, /may not sell it/);
+
+  // Entries: real audio of a sensible length; a bad replacement doesn't lose the good one.
+  rejects(() => ch.submitEntry(ama, id, file(new Uint8Array(500)), "Not audio"), 400);
+  ch.submitEntry(ama, id, file(song(5)), "Short one");
+  await drain();
+  assert.match(ch.getChallenge(ama, id).viewer.entry!.error!, /at least 45 seconds/);
+  assert.equal(ch.getChallenge(null, id).entries.length, 0);
+  ch.submitEntry(ama, id, file(song(50)), "Ama's song", "Ama Gold");
+  await drain();
+  ch.submitEntry(ama, id, file(song(5)), "Ama's song");
+  await drain();
+  assert.equal(ch.getChallenge(null, id).entries.length, 1);
+  ch.submitEntry(yaw, id, file(song(50, 330)), "Yaw's song");
+  ch.submitEntry(esi, id, file(song(50, 440)), "Esi's song");
+  await drain();
+  assert.ok(ch.getChallenge(null, id).entries.some((e) => e.artist === "yaw")); // no artist name given: the account name
+  const entry = Object.fromEntries(ch.getChallenge(null, id).entries.map((e) => [e.title.slice(0, 3), e.id]));
+  assert.equal(Object.keys(entry).length, 3);
+  assert.equal(one("SELECT COUNT(*) n FROM assets WHERE kind='challenge' AND owner_user_id=?", ama.id).n, 1); // rejected uploads are cleaned up
+  rejects(() => ch.withdrawEntry(yaw, entry.Ama), 403);
+  rejects(() => ch.cancelChallenge(producer, id, "Changed my mind"), 409); // artists have entered
+  rejects(() => ch.nextPair(buyerA, id), 409); // voting hasn't started
+
+  // Entries close on the clock; the beat download closes with them.
+  soon(id, "entries_close_at");
+  rejects(() => ch.submitEntry(ama, id, file(song(50)), "Late"), 409);
+  await tick();
+  assert.equal(status(id), "voting");
+  rejects(() => ch.downloadChallengeBeat(ama, id), 409);
+
+  // Voting: blind, each pair once, never your own song, and only after listening.
+  rejects(() => ch.nextPair(producer, id), 403);
+  rejects(() => ch.nextPair({ ...buyerA, emailVerified: false }, id), 403);
+  const vote = (who: any, favour: string) => {
+    const p = ch.nextPair(who, id);
+    if (p.done) return false;
+    const m = one("SELECT * FROM challenge_matchups WHERE id=?", p.id);
+    run("UPDATE challenge_matchups SET served_at=? WHERE id=?", new Date(Date.now() - 60_000).toISOString(), p.id);
+    ch.voteOnPair(who, p.id, { choice: m.entry_b === favour ? "b" : "a", heardA: 21_000, heardB: 21_000 });
+    return [m.entry_a, m.entry_b] as string[];
+  };
+  const first = ch.nextPair(buyerA, id);
+  assert.ok(!first.done);
+  assert.ok(!JSON.stringify(first).includes("song"), "a pair gives no names away");
+  for (const e of Object.values(entry)) assert.ok(!JSON.stringify(first).includes(e as string));
+  assert.equal((ch.nextPair(buyerA, id) as any).id, first.id); // the same pair until it's dealt with
+  rejects(() => ch.voteOnPair(buyerA, first.id, { choice: "a", heardA: 5000, heardB: 21_000 }), 400);
+  rejects(() => ch.voteOnPair(buyerA, first.id, { choice: "a", heardA: 21_000, heardB: 21_000 }), 400); // claims more than has passed
+  rejects(() => ch.voteOnPair(buyerB, first.id, { choice: "a", heardA: 21_000, heardB: 21_000 }), 404);
+  let n = 0;
+  while (vote(buyerA, entry.Esi)) n++;
+  assert.equal(n, 3); // three songs make three pairs
+  rejects(() => ch.voteOnPair(buyerA, first.id, { choice: "a", heardA: 21_000, heardB: 21_000 }), 409);
+  while (vote(buyerB, entry.Esi)) n++;
+  const own = vote(ama, entry.Esi) as string[];
+  assert.ok(!own.includes(entry.Ama));
+  assert.equal(vote(ama, entry.Esi), false); // only one pair without her own song
+  assert.ok(ch.getChallenge(producer, id).entries.every((e) => e.rank === 0 && e.wins === 0), "scores stay hidden while voting");
+  rejects(() => ch.pickWinner(producer, id, entry.Esi), 409);
+
+  // Voting closes: results show, and the producer picks.
+  soon(id, "voting_close_at");
+  rejects(() => ch.nextPair(yaw, id), 409);
+  await tick();
+  assert.equal(status(id), "judging");
+  const results = ch.getChallenge(null, id);
+  assert.equal(results.entries[0].id, entry.Esi);
+  assert.deepEqual([results.entries[0].wins, results.entries[0].shown], [5, 5]);
+  rejects(() => ch.pickWinner(buyerA, id, entry.Esi), 403);
+  // A removed entry can't win, and the artist is told why.
+  rejects(() => ch.removeEntry(buyerA, entry.Yaw, "I just don't like it"), 403);
+  ch.removeEntry(producer, entry.Yaw, "Uses a sample that wasn't cleared");
+  assert.match(ch.getChallenge(yaw, id).viewer.entry!.removed!, /wasn't cleared/);
+  rejects(() => ch.pickWinner(producer, id, entry.Yaw), 400);
+  const sales = one("SELECT sales_count n FROM beats WHERE id=?", bid).n;
+  const { orderId } = ch.pickWinner(producer, id, entry.Ama); // not the fans' first choice: the producer decides
+  rejects(() => ch.pickWinner(producer, id, entry.Esi), 409);
+
+  // The prize is a real licence: paid order at GHS 0, downloads, certificate, and no sale counted.
+  const o = billing.getOrder(ama, orderId);
+  assert.equal(o.status, "paid");
+  assert.equal(o.totalMinor, 0);
+  assert.ok(billing.downloadBeatAsset(ama, (o.items[0].entitlement!.assets[0] as any).id).url);
+  assert.ok(one("SELECT 1 FROM license_certificates lc JOIN order_items oi ON oi.id=lc.order_item_id WHERE oi.order_id=?", orderId));
+  assert.equal(one("SELECT sales_count n FROM beats WHERE id=?", bid).n, sales);
+  assert.equal(one("SELECT COUNT(*) n FROM ledger_entries WHERE order_id=?", orderId).n, 0);
+  assert.equal(ch.getChallenge(ama, id).viewer.winnerOrderId, orderId);
+  assert.equal(ch.getChallenge(esi, id).viewer.winnerOrderId, null);
+  // Only the producer and the winner see each other's email.
+  assert.deepEqual([producer, ama, esi, null].map((a) => ch.getChallenge(a, id).viewer.contactEmail), [ama.email, producer.email, null, null]);
+  catalog.setBeatStatus(producer, bid, "unpublish"); // free to change again
+
+  // If the producer never picks, the fans' favourite wins. One entry needs no vote. No entries: it just ends.
+  catalog.setBeatStatus(producer, bid, "publish");
+  const solo = ch.createChallenge(producer, input).id;
+  ch.joinChallenge(esi, solo, true);
+  ch.submitEntry(esi, solo, file(song(50)), "Only me");
+  await drain();
+  soon(solo, "entries_close_at");
+  await tick();
+  assert.equal(status(solo), "judging");
+  soon(solo, "judge_by_at");
+  await tick();
+  assert.deepEqual([status(solo), ch.getChallenge(null, solo).decidedBy], ["finished", "fans"]);
+  const empty = ch.createChallenge(producer, input).id;
+  soon(empty, "entries_close_at");
+  await tick();
+  assert.equal(status(empty), "cancelled");
+  // A takedown ends a running challenge.
+  const gone = ch.createChallenge(producer, input).id;
+  run("UPDATE beats SET status='taken_down' WHERE id=?", bid);
+  await tick();
+  assert.equal(status(gone), "cancelled");
 });

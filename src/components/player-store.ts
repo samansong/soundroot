@@ -13,7 +13,7 @@ export interface Track {
   cover?: string | null;
   waveform?: number[] | null;
   href?: string;
-  kind?: "beat" | "version";
+  kind?: "beat" | "version" | "song";
 }
 
 interface State {

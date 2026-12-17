@@ -6,6 +6,8 @@ import Image from "next/image";
 import { HeroPlayer } from "./HeroPlayer";
 import { ArtworkSvg } from "@/components/Artwork";
 import { IconArrow, IconPin } from "@/components/icons";
+import { listChallenges } from "@/server/modules/challenges";
+import { ChallengeCard } from "./challenges/ChallengeCard";
 import { getActor } from "@/server/session";
 
 export default async function Home() {
@@ -14,6 +16,7 @@ export default async function Home() {
   const fresh = popular.items;
   const studios = listStudios().slice(0, 3);
   const featured = fresh[0];
+  const challenges = listChallenges().filter((c) => c.status === "voting" || c.status === "open").slice(0, 2);
   const genres = ["Afrobeats", "Amapiano", "Highlife", "Asakaa Drill", "Hiplife", "Gospel", "Afro House", "Afro Soul", "Azonto", "Alté", "Afro-fusion", "Bongo Flava"];
   return (
     <div className="page stack xl">
@@ -61,6 +64,16 @@ export default async function Home() {
           </Link>
         ))}
       </section>
+
+      {challenges.length > 0 && (
+        <section>
+          <div className="section-head">
+            <div><div className="eyebrow">Beat challenges</div><h2 style={{ marginTop: 8 }}>One beat. Every voice.</h2></div>
+            <Link href="/challenges" className="btn btn-sm">All challenges <IconArrow /></Link>
+          </div>
+          <div className="grid cols-2">{challenges.map((c) => <ChallengeCard key={c.id} c={c} />)}</div>
+        </section>
+      )}
 
       <section>
         <div className="section-head">

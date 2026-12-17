@@ -1,5 +1,6 @@
 // Billing module: orders, provider checkout, webhook reconciliation, ledger, entitlements,
 // downloads, refunds/disputes and payouts. Implements BM-04, BM-05 and spec §13.
+import { liveChallenge } from "./challenge-lock.ts";
 import crypto from "node:crypto";
 import QRCode from "qrcode";
 import { z } from "zod";
@@ -33,6 +34,10 @@ export function assertPaymentsOpen() {
 }
 
 // ---------------- Orders
+/** Immutable record of exactly which terms a licence was issued on. */
+const licenceSnapshot = (lic: any, beat: any) =>
+  JSON.stringify({ licenseVersionId: lic.id, tier: lic.tier, name: lic.name, version: lic.version, terms: JSON.parse(lic.terms_json), beat: { id: beat.id, title: beat.title, producer: beat.producer, bpm: beat.bpm, key: beat.musical_key }, copyrightNotice: COPYRIGHT_NOTICE });
+
 export function createBeatOrder(actorIn: Actor | null, input: unknown) {
   const actor = requireVerified(actorIn);
   const { licenseVersionId, acceptTerms, offerId } = z.object({ licenseVersionId: z.string().uuid(), acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the licence terms" }) }), offerId: z.string().uuid().optional() }).parse(input);
@@ -44,6 +49,7 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
     const beat = one("SELECT b.*, p.user_id seller_id, p.display_name producer FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", lic.beat_id)!;
     if (beat.status !== "published") throw conflict("This beat is no longer available");
     if (beat.seller_id === actor.id) throw badRequest("You can't buy your own beat");
+    if (lic.tier === "exclusive" && liveChallenge(beat.id)) throw conflict("This beat is in a challenge, so its exclusive isn't for sale until the challenge ends", "in_challenge");
     // Price: the license's fixed price, or — for exclusives open to offers — the price agreed with this buyer.
     let price = lic.price_minor as number;
     let offer: { id: string; accepted_minor: number } | null = null;
@@ -76,13 +82,33 @@ export function createBeatOrder(actorIn: Actor | null, input: unknown) {
       id: itemId, order_id: orderId, beat_id: beat.id, license_version_id: lic.id, seller_user_id: beat.seller_id,
       description: `${beat.title} — ${lic.name} (v${lic.version})${offer ? " · agreed price" : ""}`, price_minor: price,
       // Immutable snapshot of exactly what was accepted.
-      license_snapshot_json: JSON.stringify({ licenseVersionId: lic.id, tier: lic.tier, name: lic.name, version: lic.version, terms: JSON.parse(lic.terms_json), beat: { id: beat.id, title: beat.title, producer: beat.producer, bpm: beat.bpm, key: beat.musical_key }, copyrightNotice: COPYRIGHT_NOTICE }),
+      license_snapshot_json: licenceSnapshot(lic, beat),
       terms_accepted_at: now(),
     });
     audit(actor.id, "order.create", "order", orderId, { licenseVersionId, accepted: true, offerId: offer?.id });
     if (free) grantEntitlements(orderId);
     return { orderId, free };
   });
+}
+
+/**
+ * A licence won in a beat challenge: a paid order for GHS 0 on the exact licence version set as the prize, so it has the
+ * same snapshot, downloads and certificate as a bought one. Server-side only; call inside a transaction.
+ */
+export function grantPrizeLicence(winnerId: string, licenseVersionId: string, challengeTitle: string) {
+  const lic = one("SELECT * FROM license_versions WHERE id=?", licenseVersionId);
+  if (!lic) throw notFound("Licence not found");
+  const beat = one("SELECT b.*, p.user_id seller_id, p.display_name producer FROM beats b JOIN producer_profiles p ON p.id=b.producer_id WHERE b.id=?", lic.beat_id)!;
+  const orderId = uuid();
+  insert("orders", { id: orderId, reference: orderRef(), buyer_id: winnerId, kind: "beat", status: "paid", total_minor: 0, currency: lic.currency, created_at: now(), paid_at: now() });
+  insert("order_items", {
+    id: uuid(), order_id: orderId, beat_id: beat.id, license_version_id: lic.id, seller_user_id: beat.seller_id,
+    description: `${beat.title} — ${lic.name} (v${lic.version}) · prize from “${challengeTitle}”`, price_minor: 0,
+    license_snapshot_json: licenceSnapshot(lic, beat), terms_accepted_at: now(),
+  });
+  audit(null, "order.prize", "order", orderId, { licenseVersionId, winnerId, challengeTitle });
+  grantEntitlements(orderId, { prize: true });
+  return { orderId };
 }
 
 export function createProjectOrder(actorIn: Actor | null, projectId: string) {
@@ -448,7 +474,8 @@ function fulfil(order: any) {
   }
 }
 
-function grantEntitlements(orderId: string) {
+/** prize: won in a challenge, which is not a sale and has its own notices. */
+function grantEntitlements(orderId: string, opts: { prize?: boolean } = {}) {
   const order = one("SELECT * FROM orders WHERE id=?", orderId)!;
   for (const item of all("SELECT * FROM order_items WHERE order_id=? AND beat_id IS NOT NULL", orderId)) {
     const snap = JSON.parse(item.license_snapshot_json) as { tier: string; terms: LicenseTerms };
@@ -464,7 +491,7 @@ function grantEntitlements(orderId: string) {
       "INSERT INTO entitlements (id, user_id, order_item_id, beat_id, asset_ids_json, created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(order_item_id) DO NOTHING",
       uuid(), order.buyer_id, item.id, item.beat_id, JSON.stringify(assets), now(),
     );
-    run("UPDATE beats SET sales_count = sales_count + 1 WHERE id=?", item.beat_id);
+    if (!opts.prize) run("UPDATE beats SET sales_count = sales_count + 1 WHERE id=?", item.beat_id);
     issueCertificate(item.id);
     if (snap.tier === "exclusive") {
       // BM-05: unpublish after confirmed exclusive sale; existing non-exclusive licenses remain valid.
@@ -472,9 +499,9 @@ function grantEntitlements(orderId: string) {
       audit(null, "beat.exclusive_sold", "beat", item.beat_id, { orderId });
       settleOffersAfterExclusiveSale(item.beat_id, orderId);
     }
-    notify(item.seller_user_id, "sale", "You made a sale 🎉", item.description, "/producer");
+    if (!opts.prize) notify(item.seller_user_id, "sale", "You made a sale 🎉", item.description, "/producer");
   }
-  notify(order.buyer_id, "order", "Your licence is ready", `Order ${order.reference} — downloads unlocked`, `/orders/${orderId}`);
+  if (!opts.prize) notify(order.buyer_id, "order", "Your licence is ready", `Order ${order.reference} — downloads unlocked`, `/orders/${orderId}`);
 }
 
 // ---------------- Expiry sweeps

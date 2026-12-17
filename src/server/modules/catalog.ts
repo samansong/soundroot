@@ -1,4 +1,5 @@
 // Catalog module: beats, license tiers (immutable versions), discovery, producer catalog management.
+import { liveChallenge } from "./challenge-lock.ts";
 import { z } from "zod";
 import { all, insert, now, one, run, tx, uuid } from "../db.ts";
 import { type Actor, avatarUrl, hasRole, requireActor, requireRole } from "../auth.ts";
@@ -175,7 +176,7 @@ export function getBeat(id: string, actor: Actor | null) {
   const licenses = all("SELECT * FROM license_versions WHERE beat_id=? AND is_current=1 ORDER BY price_minor", id).map(publicLicense);
   const holdActive = !!one("SELECT 1 FROM beats WHERE id=? AND exclusive_hold_until > ?", id, now());
   return {
-    ...publicBeat(b), licenses, exclusiveOnHold: holdActive, isOwner: !!isOwner,
+    ...publicBeat(b), licenses, exclusiveOnHold: holdActive, challenge: liveChallenge(id), isOwner: !!isOwner,
     myOffer: isOwner ? null : myOfferForBeat(actor, id),
     openOffers: isOwner ? one<{ n: number }>("SELECT COUNT(*) n FROM exclusive_offers WHERE beat_id=? AND status='pending'", id)!.n : 0,
   };
@@ -438,6 +439,7 @@ export function setBeatStatus(actorIn: Actor | null, id: string, action: "publis
     }
     run("UPDATE beats SET status='published', published_at=COALESCE(published_at, ?) WHERE id=?", now(), id);
   } else {
+    if (liveChallenge(id)) throw conflict("This beat is in a challenge, so it stays listed until the challenge ends");
     const to = action === "unpublish" ? "unpublished" : action === "archive" ? "archived" : "draft";
     run("UPDATE beats SET status=? WHERE id=?", to, id);
   }
@@ -458,7 +460,7 @@ export function myCatalog(actorIn: Actor | null) {
     fromMinor: b.from_minor, plays: b.plays, sales: b.sales_count, processing: b.processing_status,
     hasAudio: !!b.master_asset_id, hasStems: !!b.stems_asset_id, ownershipDeclared: !!b.ownership_declared_at,
     waveform: b.waveform_json ? JSON.parse(b.waveform_json) : null,
-    licenses: all("SELECT tier, price_minor, price_mode, version, terms_json FROM license_versions WHERE beat_id=? AND is_current=1", b.id).map(({ terms_json, ...l }) => ({ ...l, terms: JSON.parse(terms_json) as LicenseTerms })),
+    licenses: all("SELECT id, tier, name, price_minor, price_mode, version, terms_json FROM license_versions WHERE beat_id=? AND is_current=1", b.id).map(({ terms_json, ...l }) => ({ ...l, terms: JSON.parse(terms_json) as LicenseTerms })),
   }));
   const net = one<{ v: number }>("SELECT COALESCE(SUM(amount_minor),0) v FROM ledger_entries WHERE account=? AND entry_type IN ('seller_payable','refund')", `seller:${actor.id}`)!.v;
   const paidOut = one<{ v: number }>("SELECT COALESCE(SUM(amount_minor),0) v FROM payouts WHERE user_id=? AND status!='failed'", actor.id)!.v;
