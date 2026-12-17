@@ -1,0 +1,356 @@
+{
+ "width": 1920,
+ "height": 1080,
+ "shots": [
+  {
+   "id": "dashboard",
+   "file": "tut/upload/dashboard.jpg",
+   "target": {
+    "x": 1424,
+    "y": 114,
+    "w": 144,
+    "h": 42
+   }
+  },
+  {
+   "id": "details",
+   "file": "tut/upload/details.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-02",
+   "file": "tut/upload/title-02.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-04",
+   "file": "tut/upload/title-04.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-06",
+   "file": "tut/upload/title-06.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-08",
+   "file": "tut/upload/title-08.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-10",
+   "file": "tut/upload/title-10.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-12",
+   "file": "tut/upload/title-12.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "title-13",
+   "file": "tut/upload/title-13.jpg",
+   "target": {
+    "x": 309,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "genre",
+   "file": "tut/upload/genre.jpg",
+   "target": {
+    "x": 726,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "genre-set",
+   "file": "tut/upload/genre-set.jpg",
+   "target": {
+    "x": 1142,
+    "y": 547,
+    "w": 405,
+    "h": 44
+   }
+  },
+  {
+   "id": "details-filled",
+   "file": "tut/upload/details-filled.jpg",
+   "target": {
+    "x": 309,
+    "y": 813,
+    "w": 148,
+    "h": 42
+   }
+  },
+  {
+   "id": "audio",
+   "file": "tut/upload/audio.jpg",
+   "target": {
+    "x": 309,
+    "y": 522,
+    "w": 611,
+    "h": 139
+   }
+  },
+  {
+   "id": "audio-progress",
+   "file": "tut/upload/audio-progress.jpg",
+   "target": {
+    "x": 309,
+    "y": 522,
+    "w": 611,
+    "h": 175
+   }
+  },
+  {
+   "id": "stems",
+   "file": "tut/upload/stems.jpg",
+   "target": {
+    "x": 936,
+    "y": 522,
+    "w": 611,
+    "h": 175
+   }
+  },
+  {
+   "id": "audio-ready",
+   "file": "tut/upload/audio-ready.jpg",
+   "target": {
+    "x": 494,
+    "y": 804,
+    "w": 133,
+    "h": 34
+   }
+  },
+  {
+   "id": "cover-done",
+   "file": "tut/upload/cover-done.jpg",
+   "target": {
+    "x": 309,
+    "y": 912,
+    "w": 180,
+    "h": 42
+   }
+  },
+  {
+   "id": "licences",
+   "file": "tut/upload/licences.jpg",
+   "target": {
+    "x": 1408,
+    "y": 518,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "basic-01",
+   "file": "tut/upload/basic-01.jpg",
+   "target": {
+    "x": 1408,
+    "y": 518,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "basic-02",
+   "file": "tut/upload/basic-02.jpg",
+   "target": {
+    "x": 1408,
+    "y": 518,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "basic-03",
+   "file": "tut/upload/basic-03.jpg",
+   "target": {
+    "x": 1408,
+    "y": 518,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "premium",
+   "file": "tut/upload/premium.jpg",
+   "target": {
+    "x": 1408,
+    "y": 661,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "premium-01",
+   "file": "tut/upload/premium-01.jpg",
+   "target": {
+    "x": 1408,
+    "y": 661,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "premium-02",
+   "file": "tut/upload/premium-02.jpg",
+   "target": {
+    "x": 1408,
+    "y": 661,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "premium-03",
+   "file": "tut/upload/premium-03.jpg",
+   "target": {
+    "x": 1408,
+    "y": 661,
+    "w": 120,
+    "h": 44
+   }
+  },
+  {
+   "id": "premium-terms",
+   "file": "tut/upload/premium-terms.jpg",
+   "target": {
+    "x": 330,
+    "y": 715,
+    "w": 1198,
+    "h": 43
+   }
+  },
+  {
+   "id": "terms-open",
+   "file": "tut/upload/terms-open.jpg",
+   "target": {
+    "x": 330,
+    "y": 261,
+    "w": 1198,
+    "h": 557
+   }
+  },
+  {
+   "id": "exclusive",
+   "file": "tut/upload/exclusive.jpg",
+   "target": {
+    "x": 437,
+    "y": 682,
+    "w": 121,
+    "h": 34
+   }
+  },
+  {
+   "id": "exclusive-set",
+   "file": "tut/upload/exclusive-set.jpg",
+   "target": {
+    "x": 309,
+    "y": 853,
+    "w": 131,
+    "h": 42
+   }
+  },
+  {
+   "id": "preview",
+   "file": "tut/upload/preview.jpg",
+   "target": {
+    "x": 309,
+    "y": 668,
+    "w": 115,
+    "h": 42
+   }
+  },
+  {
+   "id": "declare",
+   "file": "tut/upload/declare.jpg",
+   "target": {
+    "x": 313,
+    "y": 525,
+    "w": 16,
+    "h": 16
+   }
+  },
+  {
+   "id": "declared",
+   "file": "tut/upload/declared.jpg",
+   "target": {
+    "x": 309,
+    "y": 556,
+    "w": 112,
+    "h": 42
+   }
+  },
+  {
+   "id": "published",
+   "file": "tut/upload/published.jpg",
+   "target": {
+    "x": 288,
+    "y": 474,
+    "w": 1280,
+    "h": 70
+   }
+  },
+  {
+   "id": "defaults-tab",
+   "file": "tut/upload/defaults-tab.jpg",
+   "target": {
+    "x": 472,
+    "y": 372,
+    "w": 91,
+    "h": 37
+   }
+  },
+  {
+   "id": "defaults",
+   "file": "tut/upload/defaults.jpg",
+   "target": {
+    "x": 288,
+    "y": 437,
+    "w": 1280,
+    "h": 89
+   }
+  }
+ ]
+}

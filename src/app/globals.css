@@ -670,7 +670,7 @@ body:has(.modal-back) .mobile-nav, body:has(.modal-back) .playerbar { visibility
 .tier-summary:disabled { cursor: default; }
 .tier-summary:not(:disabled):hover { border-color: rgba(242, 184, 75, 0.45); }
 .terms-editor { padding: 14px; border-radius: 14px; background: rgba(6, 14, 17, 0.45); border: 1px solid var(--line); }
-.terms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.terms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .cap-field { display: flex; align-items: center; gap: 10px; }
 .cap-field .input { flex: 1; min-width: 0; }
 .cap-field .check { white-space: nowrap; font-weight: 600; }

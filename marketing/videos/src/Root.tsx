@@ -12,6 +12,7 @@ import { Deposits, depositScenes } from "./videos/Deposits";
 import { Protected, protectedScenes } from "./videos/Protected";
 import { TUT_FPS } from "./tutorials/Tutorial";
 import { PayoutsTutorial, payoutFrames } from "./tutorials/Payouts";
+import { UploadTutorial, uploadFrames } from "./tutorials/Upload";
 
 // Vertical 9:16 for TikTok, Reels, Shorts and WhatsApp Status. Length follows the voiceover.
 export const RemotionRoot: React.FC = () => {
@@ -31,6 +32,7 @@ export const RemotionRoot: React.FC = () => {
     </Folder>
     <Folder name="Tutorials">
       <Composition id="Tutorial-01-Payouts" component={PayoutsTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={payoutFrames} />
+      <Composition id="Tutorial-02-Upload" component={UploadTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={uploadFrames} />
     </Folder>
     </>
   );

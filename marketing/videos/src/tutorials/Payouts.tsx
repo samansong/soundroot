@@ -2,10 +2,9 @@
 // Screens come from scripts/record-payouts.mjs; voice lines from public/vo/t1-*.mp3.
 import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
-import { C, body } from "../brand";
 import shotData from "./payouts-shots.json";
 import voLen from "./payouts-vo.json";
-import { mid, on, TitleCard, Tutorial, tutorialFrames, TutorialEnd, WIDE, type Box, type TutScene } from "./Tutorial";
+import { Highlight, mid, Note, on, TitleCard, Tutorial, tutorialFrames, TutorialEnd, WIDE, type Box, type TutScene } from "./Tutorial";
 
 const box = (id: string): Box => {
   const s = shotData.shots.find((x) => x.id === id);
@@ -15,14 +14,6 @@ const box = (id: string): Box => {
 const len = (k: keyof typeof voLen) => voLen[k];
 const type = (prefix: string, from: number, to: number): [number, string][] =>
   ["02", "04", "06", "08", "10"].map((n, i) => [from + ((to - from) * i) / 4, `${prefix}-type-${n}`]);
-
-/** Gold outline that draws attention to part of the screen. */
-const Highlight: React.FC<{ b: Box; pad?: number }> = ({ b, pad = 10 }) => (
-  <div style={{ position: "absolute", left: b.x - pad, top: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, borderRadius: 16, border: `3px solid ${C.gold}`, boxShadow: `0 0 0 9999px rgba(4,8,10,0.38), 0 0 30px ${C.gold}88` }} />
-);
-const Note: React.FC<{ x: number; y: number; children: React.ReactNode }> = ({ x, y, children }) => (
-  <div style={{ position: "absolute", left: x, top: y, padding: "10px 18px", borderRadius: 14, background: C.gold, color: "#1b1305", fontFamily: body, fontWeight: 800, fontSize: 22, whiteSpace: "nowrap", boxShadow: "0 12px 30px -8px rgba(0,0,0,0.6)" }}>{children}</div>
-);
 
 // Areas of the screen that aren't click targets (measured from the screenshots, 1920×1080).
 const HOW_PAYOUTS_WORK: Box = { x: 957, y: 438, w: 610, h: 233 };
@@ -154,4 +145,4 @@ function StudioOverlay() {
 }
 
 export const payoutFrames = tutorialFrames(payoutScenes);
-export const PayoutsTutorial: React.FC = () => <Tutorial scenes={payoutScenes} />;
+export const PayoutsTutorial: React.FC = () => <Tutorial scenes={payoutScenes} dir="payouts" />;

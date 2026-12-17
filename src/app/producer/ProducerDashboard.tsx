@@ -227,7 +227,7 @@ function UploadWizard({ beat, reload, done }: { beat?: any; reload: () => Promis
               <h3>{state.title}</h3>
               <div className="muted small">{state.genre} · {state.bpm} BPM · {state.key}</div>
               <Waveform peaks={state.waveform} progress={0} duration={0} height={50} hue={state.hue} active={false} />
-              <div className="row wrap" style={{ gap: 6 }}>{state.licenses.map((l: any) => <span key={l.tier} className="badge neutral plain">{l.tier} · {money(l.price_minor)}</span>)}</div>
+              <div className="row wrap" style={{ gap: 6 }}>{state.licenses.map((l: any) => <span key={l.tier} className="badge neutral plain">{l.tier} · {l.price_mode === "offer" ? "open to offers" : l.tier === "free" ? "free" : money(l.price_minor)}</span>)}</div>
             </div>
           </div>
           {["queued", "processing"].includes(state.processing) && <div className="notice info">Generating tagged preview and waveform…</div>}

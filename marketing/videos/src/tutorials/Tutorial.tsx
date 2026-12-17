@@ -64,7 +64,7 @@ const Ripple: React.FC<{ x: number; y: number; p: number; scale: number }> = ({ 
   </div>
 );
 
-const Screen: React.FC<{ scene: TutScene }> = ({ scene }) => {
+const Screen: React.FC<{ scene: TutScene; dir: string }> = ({ scene, dir }) => {
   const frame = useCurrentFrame();
   const t = frame / TUT_FPS;
   const shots = scene.shots ?? [];
@@ -82,7 +82,7 @@ const Screen: React.FC<{ scene: TutScene }> = ({ scene }) => {
           const end = shots[i + 1]?.[0] ?? Infinity;
           const fadeIn = i === 0 ? 1 : interpolate(t, [at, at + 0.14], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
           if (t < at || t > end + 0.2) return null;
-          return <Img key={i} src={staticFile(`tut/payouts/${id}.jpg`)} style={{ position: "absolute", inset: 0, width: W, height: H, opacity: fadeIn }} />;
+          return <Img key={i} src={staticFile(`tut/${dir}/${id}.jpg`)} style={{ position: "absolute", inset: 0, width: W, height: H, opacity: fadeIn }} />;
         })}
         {scene.overlay}
         {(scene.clicks ?? []).map((c, i) => t >= c && t < c + 0.6 && cur ? <Ripple key={i} x={cur[0]} y={cur[1]} p={(t - c) / 0.6} scale={k} /> : null)}
@@ -119,7 +119,8 @@ const StepChip: React.FC<{ label: string }> = ({ label }) => {
   );
 };
 
-export const Tutorial: React.FC<{ scenes: TutScene[]; music?: string }> = ({ scenes, music = "music/bed.mp3" }) => {
+/** `dir` is the folder of screenshots under public/tut. */
+export const Tutorial: React.FC<{ scenes: TutScene[]; dir: string; music?: string }> = ({ scenes, dir, music = "music/bed.mp3" }) => {
   const { durationInFrames } = useVideoConfig();
   let at = 0;
   return (
@@ -133,7 +134,7 @@ export const Tutorial: React.FC<{ scenes: TutScene[]; music?: string }> = ({ sce
         return (
           <Sequence key={i} from={from} durationInFrames={frames} name={`${i + 1} · ${s.vo}`}>
             <Audio src={staticFile(`vo/${s.vo}.mp3`)} />
-            {s.card ?? <Screen scene={s} />}
+            {s.card ?? <Screen scene={s} dir={dir} />}
             {s.step && <StepChip label={s.step} />}
             {!s.card && <Subtitle text={s.text} frames={frames} speech={s.duration} />}
           </Sequence>
@@ -142,6 +143,15 @@ export const Tutorial: React.FC<{ scenes: TutScene[]; music?: string }> = ({ sce
     </AbsoluteFill>
   );
 };
+
+
+/** Gold outline that draws attention to part of the screen. */
+export const Highlight: React.FC<{ b: Box; pad?: number }> = ({ b, pad = 10 }) => (
+  <div style={{ position: "absolute", left: b.x - pad, top: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, borderRadius: 16, border: `3px solid ${C.gold}`, boxShadow: `0 0 0 9999px rgba(4,8,10,0.38), 0 0 30px ${C.gold}88` }} />
+);
+export const Note: React.FC<{ x: number; y: number; children: React.ReactNode }> = ({ x, y, children }) => (
+  <div style={{ position: "absolute", left: x, top: y, padding: "10px 18px", borderRadius: 14, background: C.gold, color: "#1b1305", fontFamily: body, fontWeight: 800, fontSize: 22, whiteSpace: "nowrap", boxShadow: "0 12px 30px -8px rgba(0,0,0,0.6)" }}>{children}</div>
+);
 
 /** Title card for the start of a tutorial. */
 export const TitleCard: React.FC<{ kicker: string; title: string; sub: string }> = ({ kicker, title, sub }) => {
