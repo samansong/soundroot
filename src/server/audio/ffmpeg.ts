@@ -13,6 +13,9 @@ export function hasFfmpeg() {
   return available;
 }
 
+/** FFmpeg was stopped from outside (a deploy, a restart), which says nothing about the file: try again later. */
+export class FfmpegInterrupted extends Error {}
+
 function run(args: string[], input?: Uint8Array, timeoutMs = 120_000): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const p = spawn(/*turbopackIgnore: true*/ bin(), ["-hide_banner", "-loglevel", "error", ...args], { stdio: ["pipe", "pipe", "pipe"] });
@@ -25,6 +28,8 @@ function run(args: string[], input?: Uint8Array, timeoutMs = 120_000): Promise<B
     p.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(Buffer.concat(out));
+      // 255 is FFmpeg's own code for "asked to stop"; no code at all means it was killed.
+      else if (code === 255 || code === null) reject(new FfmpegInterrupted("ffmpeg was interrupted"));
       else reject(new Error(`ffmpeg exited ${code}: ${err.trim().slice(0, 300)}`));
     });
     p.stdin.on("error", () => { /* ffmpeg may close stdin early on bad input; the exit code reports it */ });

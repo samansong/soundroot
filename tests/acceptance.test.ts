@@ -22,7 +22,7 @@ const catalog = await import("../src/server/modules/catalog.ts");
 const billing = await import("../src/server/modules/billing.ts");
 const studio = await import("../src/server/modules/studio.ts");
 const projects = await import("../src/server/modules/projects.ts");
-const { tick } = await import("../src/server/queue.ts");
+const { tick, recoverJobs } = await import("../src/server/queue.ts");
 const { AppError } = await import("../src/server/errors.ts");
 
 const pw = "test-password-123";
@@ -1137,4 +1137,23 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   run("UPDATE beats SET status='taken_down' WHERE id=?", bid);
   await tick();
   assert.equal(status(gone), "cancelled");
+});
+
+test("Jobs cut off by a restart are picked up again, but old emails aren't re-sent", async () => {
+  const add = (id: string, type: string, attempts: number, hoursAgo: number) => {
+    const t = new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+    run("INSERT INTO jobs (id,type,payload,status,attempts,run_after,created_at) VALUES (?,?,?,'running',?,?,?)", id, type, JSON.stringify({ entryId: "gone", assetId: "gone" }), attempts, t, t);
+  };
+  add("cut-song", "process_challenge_entry", 1, 72);
+  add("cut-often", "process_challenge_entry", 6, 1); // keeps taking the server down with it: give up
+  add("cut-email-new", "send_email", 1, 1);
+  add("cut-email-old", "send_email", 1, 72);
+  await tick();
+  const status = (id: string) => one("SELECT status FROM jobs WHERE id=?", id).status;
+  assert.equal(status("cut-song"), "running"); // the normal worker never touches them
+  recoverJobs();
+  assert.deepEqual(["cut-song", "cut-often", "cut-email-new", "cut-email-old"].map(status), ["queued", "failed", "queued", "failed"]);
+  run("DELETE FROM jobs WHERE id='cut-email-new'");
+  await drain();
+  assert.equal(status("cut-song"), "done");
 });

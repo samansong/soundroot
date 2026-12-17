@@ -18,20 +18,20 @@ export function Shell({ actor, children }: { actor: Actor | null; children: Reac
   if (path.startsWith("/pay/")) return <ToastProvider>{children}</ToastProvider>;
   const is = (p: string) => (p === "/" ? path === "/" : path.startsWith(p));
   const studio = actor?.memberships.length;
-  const nav = [
+  const nav: { href: string; label: string; short?: string; icon: typeof IconHome }[] = [
     { href: "/", label: "Home", icon: IconHome },
-    { href: "/beats", label: "Explore beats", icon: IconWave },
+    { href: "/beats", label: "Explore beats", short: "Beats", icon: IconWave },
     { href: "/challenges", label: "Challenges", icon: IconStar },
-    { href: "/studios", label: "Find studios", icon: IconMic },
-    ...(actor ? [{ href: "/projects", label: "My projects", icon: IconFolder }, { href: "/library", label: "Library", icon: IconBag }] : []),
+    { href: "/studios", label: "Find studios", short: "Studios", icon: IconMic },
+    ...(actor ? [{ href: "/projects", label: "My projects", short: "Projects", icon: IconFolder }, { href: "/library", label: "Library", icon: IconBag }] : []),
   ];
-  const work = [
-    ...(actor?.roles.includes("beatmaker") ? [{ href: "/producer", label: "Producer studio", icon: IconGrid }] : []),
-    ...(studio ? [{ href: "/studio", label: "Studio workspace", icon: IconChart }] : []),
+  const work: typeof nav = [
+    ...(actor?.roles.includes("beatmaker") ? [{ href: "/producer", label: "Producer studio", short: "My studio", icon: IconGrid }] : []),
+    ...(studio ? [{ href: "/studio", label: "Studio workspace", short: "My studio", icon: IconChart }] : []),
     ...(actor?.roles.includes("admin") ? [{ href: "/admin", label: "Admin", icon: IconShield }] : []),
   ];
   // Phones have room for five: the fifth is the workspace, or projects for artists, or sign in.
-  const fifth = work[0] ?? (actor ? nav[4] : { href: "/login", label: "Sign in", icon: IconUser });
+  const fifth: (typeof nav)[number] = work[0] ?? (actor ? nav[4] : { href: "/login", label: "Sign in", icon: IconUser });
   return (
     <ToastProvider>
       <Ambient />
@@ -60,7 +60,7 @@ export function Shell({ actor, children }: { actor: Actor | null; children: Reac
       </div>
       <nav className="mobile-nav" aria-label="Mobile">
         {[...nav.slice(0, 4), fifth].map((n) => (
-          <Link key={n.href} href={n.href} className={is(n.href) ? "active" : ""}><n.icon />{n.label.split(" ").slice(-1)[0]}</Link>
+          <Link key={n.href} href={n.href} className={is(n.href) ? "active" : ""}><n.icon />{n.short ?? n.label}</Link>
         ))}
       </nav>
       <PlayerBar />

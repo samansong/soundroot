@@ -10,7 +10,7 @@ import { audit, notify } from "../audit.ts";
 import { enqueue, registerJob, registerSweep } from "../queue.ts";
 import { AUDIO_TYPES, keyPath, MAX_AUDIO_BYTES, putObject, signUrl, sniff } from "../storage.ts";
 import { decodeWav, durationMs, peaks } from "../audio/wav.ts";
-import { decodeToWav, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
+import { decodeToWav, FfmpegInterrupted, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
 import { coverUrls, type LicenseTerms, ownBeat } from "./catalog.ts";
 import { encodeCover, removeAssets } from "./beat-covers.ts";
 import { grantPrizeLicence } from "./billing.ts";
@@ -229,6 +229,7 @@ registerJob("process_challenge_entry", async ({ entryId, assetId }: { entryId: s
     wavBytes = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     pcm = decodeWav(wavBytes);
   } catch (e: any) {
+    if (e instanceof FfmpegInterrupted) throw e; // the queue retries
     console.error(`[challenge] entry ${entryId}: could not decode — ${e?.message ?? e}`);
     return fail("We couldn't read that audio file. Export it again as a WAV or MP3 and upload it.");
   }
@@ -240,7 +241,7 @@ registerJob("process_challenge_entry", async ({ entryId, assetId }: { entryId: s
   let streamId = assetId;
   if (hasFfmpeg()) {
     try { streamId = putObject({ ownerId: asset.owner_user_id, kind: "challenge", filename: "entry.mp3", mime: "audio/mpeg", data: new Uint8Array(await wavToMp3(wavBytes, 160)) }).id; }
-    catch (e: any) { console.error(`[challenge] entry ${entryId}: MP3 encode failed, keeping the upload — ${e?.message ?? e}`); }
+    catch (e: any) { if (e instanceof FfmpegInterrupted) throw e; console.error(`[challenge] entry ${entryId}: MP3 encode failed, keeping the upload — ${e?.message ?? e}`); }
   }
   const r = run("UPDATE challenge_entries SET stream_asset_id=?, pending_asset_id=NULL, error=NULL, waveform_json=?, duration_ms=? WHERE id=? AND pending_asset_id=?", streamId, wf, ms, entryId, assetId);
   if (!Number(r.changes)) { if (streamId !== assetId) removeAssets(streamId); return; }

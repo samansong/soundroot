@@ -9,7 +9,7 @@ import { myOfferForBeat } from "./offers.ts";
 import { AUDIO_TYPES, MAX_AUDIO_BYTES, MAX_ZIP_BYTES, putObject, signUrl, sniff } from "../storage.ts";
 import { enqueue, registerJob } from "../queue.ts";
 import { decodeWav, durationMs, encodeWav, makePreview, peaks } from "../audio/wav.ts";
-import { decodeToWav, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
+import { decodeToWav, FfmpegInterrupted, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
 import fs from "node:fs";
 import { keyPath } from "../storage.ts";
 import { canonicalGenre } from "../../lib/genres.ts";
@@ -396,6 +396,7 @@ registerJob("process_beat_audio", async ({ beatId, assetId }: { beatId: string; 
       pcm = decodeWav(new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength));
     }
   } catch (e: any) {
+    if (e instanceof FfmpegInterrupted) throw e; // the queue retries
     run("UPDATE beats SET processing_status='failed', preview_asset_id=NULL WHERE id=? AND master_asset_id=?", beatId, assetId);
     console.error(`[audio] beat ${beatId}: could not decode master — ${e?.message ?? e}`);
     return;
@@ -407,7 +408,7 @@ registerJob("process_beat_audio", async ({ beatId, assetId }: { beatId: string; 
   let preview: { data: Uint8Array; mime: string; name: string } = { data: previewWav, mime: "audio/wav", name: "preview.wav" };
   if (hasFfmpeg()) {
     try { preview = { data: new Uint8Array(await wavToMp3(previewWav)), mime: "audio/mpeg", name: "preview.mp3" }; }
-    catch (e: any) { console.error(`[audio] beat ${beatId}: MP3 preview encode failed, keeping WAV — ${e?.message ?? e}`); }
+    catch (e: any) { if (e instanceof FfmpegInterrupted) throw e; console.error(`[audio] beat ${beatId}: MP3 preview encode failed, keeping WAV — ${e?.message ?? e}`); }
   }
   const previewId = putObject({ ownerId: asset.owner_user_id, kind: "preview", filename: preview.name, mime: preview.mime, data: preview.data }).id;
   // Only apply if this master is still the current one (a newer upload may have replaced it meanwhile).

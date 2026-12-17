@@ -28,28 +28,28 @@ export function OrderView({ initial }: { initial: any }) {
     const { url } = await api<{ url: string }>(`/api/v1/assets/${assetId}/download`);
     window.location.href = url;
   });
-  const lastFailed = o.payments.length && o.payments[o.payments.length - 1].status === "failed";
+  const lastFailed = o.payments.length > 0 && o.payments[o.payments.length - 1].status === "failed";
   const paid = ["paid", "partially_refunded", "disputed"].includes(o.status);
   const item = o.items[0];
 
   return (
     <div className="stack lg" style={{ maxWidth: 860 }}>
       <div className="card fade-up" style={{ padding: 0, overflow: "hidden" }}>
-        <div className="row" style={{ padding: 28, gap: 24, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ width: 120, height: 120, position: "relative", flex: "none" }}>
+        <div className="order-head">
+          <div style={{ width: 120, height: 120, position: "relative" }}>
             {paid ? (
               <div style={{ width: 120, height: 120, borderRadius: "50%", display: "grid", placeItems: "center", background: "radial-gradient(circle, rgba(79,211,154,.35), transparent 70%)" }}>
                 <div style={{ width: 70, height: 70, borderRadius: "50%", background: "var(--ok)", display: "grid", placeItems: "center", color: "#04211b", boxShadow: "0 0 50px var(--ok)" }}><IconCheck width={34} height={34} strokeWidth={3} /></div>
               </div>
             ) : <Orb hue={o.status === "expired" ? 0 : 40} />}
           </div>
-          <div className="grow stack" style={{ gap: 6 }}>
+          <div className="stack" style={{ gap: 6, minWidth: 0 }}>
             <div className="row wrap" style={{ gap: 8 }}><span className="eyebrow">Order {o.reference}</span><StatusBadge status={o.status} /></div>
             <h2>{paid ? (o.kind === "beat" ? "Your licence is ready" : "Payment received") : o.status === "expired" ? "This checkout expired" : lastFailed ? "Payment didn't go through" : "Waiting for payment confirmation…"}</h2>
             <p className="text-2">{item?.description}</p>
             {!paid && waiting && !lastFailed && <p className="muted small">We confirm payments only from the provider's signed webhook — never from the browser redirect. This usually takes a second.</p>}
           </div>
-          <div style={{ textAlign: "right" }}>
+          <div className="order-total">
             <div className="muted xs">Total</div>
             <div style={{ fontFamily: "var(--font-display)", fontSize: "2rem", fontWeight: 700 }}>{money(o.totalMinor, o.currency)}</div>
           </div>

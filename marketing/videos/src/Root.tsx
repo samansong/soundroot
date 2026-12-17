@@ -13,6 +13,8 @@ import { Protected, protectedScenes } from "./videos/Protected";
 import { TUT_FPS } from "./tutorials/Tutorial";
 import { PayoutsTutorial, payoutFrames } from "./tutorials/Payouts";
 import { UploadTutorial, uploadFrames } from "./tutorials/Upload";
+import { HostTutorial, hostFrames } from "./tutorials/Host";
+import { EnterTutorial, enterFrames } from "./tutorials/Enter";
 
 // Vertical 9:16 for TikTok, Reels, Shorts and WhatsApp Status. Length follows the voiceover.
 export const RemotionRoot: React.FC = () => {
@@ -33,6 +35,8 @@ export const RemotionRoot: React.FC = () => {
     <Folder name="Tutorials">
       <Composition id="Tutorial-01-Payouts" component={PayoutsTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={payoutFrames} />
       <Composition id="Tutorial-02-Upload" component={UploadTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={uploadFrames} />
+      <Composition id="Tutorial-03-Host-a-challenge" component={HostTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={hostFrames} />
+      <Composition id="Tutorial-04-Enter-a-challenge" component={EnterTutorial} width={1920} height={1080} fps={TUT_FPS} durationInFrames={enterFrames} />
     </Folder>
     </>
   );

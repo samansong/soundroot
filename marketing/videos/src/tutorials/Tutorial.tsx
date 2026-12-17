@@ -36,7 +36,7 @@ export const tutorialFrames = (scenes: TutScene[]) =>
 
 const ease = Easing.bezier(0.45, 0, 0.2, 1);
 /** Value along keyframes [[t, v], ...] at time t, eased between neighbours. */
-function along<T>(keys: [number, T][], t: number, mix: (a: T, b: T, p: number) => T): T {
+export function along<T>(keys: [number, T][], t: number, mix: (a: T, b: T, p: number) => T): T {
   if (t <= keys[0][0]) return keys[0][1];
   for (let i = 1; i < keys.length; i++) {
     const [t1, v1] = keys[i];
@@ -45,7 +45,7 @@ function along<T>(keys: [number, T][], t: number, mix: (a: T, b: T, p: number) =
   }
   return keys[keys.length - 1][1];
 }
-const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
+export const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
 
 /** Centre-and-zoom on a box, e.g. the button about to be clicked. */
 export const on = (b: Box, z = 1.6): Focus => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, z });
