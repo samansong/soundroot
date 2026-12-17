@@ -1,6 +1,7 @@
 // Acceptance scenarios from spec §15, run against an isolated temp database.
 // Run: npm test
 import { test, before } from "node:test";
+import { hasFfmpeg } from "../src/server/audio/ffmpeg.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -975,7 +976,7 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
 
   // A published beat with a basic and an exclusive licence.
   const bid = catalog.createBeat(producer, { title: "Challenge Beat", genre: "Afrobeats", bpm: 104, key: "C minor" }).id;
-  catalog.attachBeatAudio(producer, bid, "master", { name: "t.wav", type: "audio/wav", data: wav() });
+  catalog.attachBeatAudio(producer, bid, "master", { name: "t.wav", type: "audio/wav", data: song(50) });
   catalog.attachBeatAudio(producer, bid, "stems", { name: "s.zip", type: "application/zip", data: zip() });
   catalog.setLicenses(producer, bid, [{ tier: "free", enabled: true, price: 0 }, { tier: "basic", enabled: true, price: 100 }, { tier: "exclusive", enabled: true, price: 2000 }]);
   await drain();
@@ -986,6 +987,9 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   rejects(() => ch.createChallenge(buyerA, input), 403);
   rejects(() => ch.createChallenge(producer, { ...input, prizeLicenseVersionId: licOf("free") }), 400);
   rejects(() => ch.createChallenge(producer, { ...input, prizeLicenseVersionId: lic("basic") }), 400); // another beat's licence
+  run("UPDATE beats SET duration_ms=30000 WHERE id=?", bid);
+  rejects(() => ch.createChallenge(producer, input), 400); // too short for anyone to enter
+  run("UPDATE beats SET duration_ms=50000 WHERE id=?", bid);
   const { id } = ch.createChallenge(producer, input);
   rejects(() => ch.createChallenge(producer, input), 409); // one live challenge per beat
 
@@ -1002,10 +1006,19 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   rejects(() => ch.joinChallenge(producer, id, true), 400);
   rejects(() => ch.downloadChallengeBeat(ama, id), 403);
   rejects(() => ch.submitEntry(ama, id, file(song(50)), "Too early"), 403);
+  await assert.rejects(ch.challengeGuide(ama, id), (e: any) => e.status === 403); // the recorder's copy of the beat is for joined artists only
+  await assert.rejects(ch.challengeGuide(null, id), (e: any) => e.status === 401);
   for (const a of [ama, yaw, esi]) ch.joinChallenge(a, id, true);
   ch.joinChallenge(ama, id, true); // joining twice is harmless
   assert.equal(ch.getChallenge(ama, id).counts.joined, 3);
   assert.ok(ch.downloadChallengeBeat(ama, id).url.includes("d=attachment"));
+  // The recorder's copy: one smaller file shared by everyone, or the original where FFmpeg is missing.
+  const guides = await Promise.all([ch.challengeGuide(ama, id), ch.challengeGuide(yaw, id)]);
+  assert.equal(guides[0].url.split("?")[0], guides[1].url.split("?")[0]);
+  const guideId = guides[0].url.split("?")[0].split("/").pop()!;
+  const master = one("SELECT master_asset_id m FROM beats WHERE id=?", bid).m;
+  assert.equal(one("SELECT guide_asset_id g FROM challenges WHERE id=?", id).g ?? master, guideId);
+  assert.equal(hasFfmpeg(), guideId !== master);
   assert.match(one("SELECT terms_json FROM challenge_participants WHERE user_id=?", ama.id).terms_json, /may not sell it/);
 
   // Entries: real audio of a sensible length; a bad replacement doesn't lose the good one.
@@ -1095,6 +1108,10 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   assert.equal(one("SELECT COUNT(*) n FROM ledger_entries WHERE order_id=?", orderId).n, 0);
   assert.equal(ch.getChallenge(ama, id).viewer.winnerOrderId, orderId);
   assert.equal(ch.getChallenge(esi, id).viewer.winnerOrderId, null);
+  assert.equal(one("SELECT guide_asset_id g FROM challenges WHERE id=?", id).g, null); // tidied up, and closed for good
+  if (guideId !== master) assert.equal(one("SELECT 1 FROM assets WHERE id=?", guideId), undefined);
+  assert.ok(one("SELECT 1 FROM assets WHERE id=?", master));
+  await assert.rejects(ch.challengeGuide(ama, id), (e: any) => e.status === 409);
   // Only the producer and the winner see each other's email.
   assert.deepEqual([producer, ama, esi, null].map((a) => ch.getChallenge(a, id).viewer.contactEmail), [ama.email, producer.email, null, null]);
   catalog.setBeatStatus(producer, bid, "unpublish"); // free to change again

@@ -591,7 +591,10 @@ CREATE TABLE IF NOT EXISTS challenges (
   decided_by TEXT CHECK (decided_by IN ('host','fans')),
   cancel_reason TEXT,
   created_at TEXT NOT NULL,
-  finished_at TEXT
+  finished_at TEXT,
+  -- Compressed copy of the untagged beat for the in-browser recorder, and the master it was made from.
+  guide_asset_id TEXT REFERENCES assets(id),
+  guide_source_id TEXT
 );
 CREATE INDEX IF NOT EXISTS challenges_status ON challenges(status, entries_close_at);
 -- One live challenge per beat.

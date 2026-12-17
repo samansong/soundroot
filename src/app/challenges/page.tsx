@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getActor } from "@/server/session";
 import { listChallenges } from "@/server/modules/challenges";
+import { IconMic } from "@/components/icons";
 import { ChallengeCard } from "./ChallengeCard";
 
 export const metadata = { title: "Beat challenges", description: "Record on a beat, let the fans vote, and win a full licence." };
@@ -21,7 +22,8 @@ export default async function ChallengesPage() {
         <div>
           <div className="eyebrow">Beat challenges</div>
           <h1 style={{ marginTop: 10 }}>One beat. Every voice.</h1>
-          <p className="text-2" style={{ marginTop: 10, maxWidth: 620 }}>Download the beat, record your song and enter for free. Fans vote, the producer picks, and the winner gets the licence.</p>
+          <p className="text-2" style={{ marginTop: 10, maxWidth: 620 }}>Record your song on the beat, right here or in your own studio, and enter for free. Fans vote, the producer picks, and the winner gets the licence.</p>
+          <Link href="/record" className="btn btn-sm" style={{ marginTop: 16 }}><IconMic />Try the recorder</Link>
         </div>
         {producer && <Link href="/producer?tab=challenges" className="btn btn-primary">Start a challenge</Link>}
       </header>

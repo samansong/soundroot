@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ChallengeView } from "@/server/modules/challenges";
 import { Artwork } from "@/components/Artwork";
-import { IconCheck, IconDownload, IconImage, IconPause, IconPlay, IconStar, IconUpload } from "@/components/icons";
+import { IconCheck, IconDownload, IconImage, IconMic, IconPause, IconPlay, IconStar, IconUpload } from "@/components/icons";
 import { player, usePlayer } from "@/components/player-store";
 import { api, Modal, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 import { fmtTime, Waveform } from "@/components/visuals";
@@ -174,6 +174,11 @@ function EntrantPanel({ c }: { c: ChallengeView }) {
   return (
     <div className="card stack ch-panel">
       <div className="eyebrow">You're in</div>
+      <div className="notice info stack" style={{ gap: 10 }}>
+        <div><b>Record right here</b><div className="small">Sing on the beat in your browser and we'll mix it. All you need is headphones.</div></div>
+        <Link href={`/challenges/${c.id}/record`} className="btn btn-primary"><IconMic />{e?.live ? "Open the recorder" : "Record here"}</Link>
+      </div>
+      <b className="small muted">Or use your own studio</b>
       <div className="ch-step"><span>1</span><div className="stack" style={{ gap: 8 }}><b>Download the beat</b><button className="btn btn-sm" style={{ justifySelf: "start" }} disabled={busy} onClick={download}><IconDownload />Download</button></div></div>
       <div className="ch-step"><span>2</span><div><b>Record your song</b><div className="muted small">At home or in a studio. Between 45 seconds and 10 minutes.</div></div></div>
       <div className="ch-step">

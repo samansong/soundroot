@@ -57,6 +57,7 @@ export function createChallenge(actorIn: Actor | null, input: unknown) {
   const d = createInput.parse(input);
   const { actor, beat } = ownBeat(actorIn, d.beatId);
   if (beat.status !== "published") throw badRequest("Publish the beat before you start a challenge with it");
+  if (beat.duration_ms && beat.duration_ms < MIN_ENTRY_MS) throw badRequest(`This beat is ${Math.round(beat.duration_ms / 1000)} seconds long. Entries need at least ${MIN_ENTRY_MS / 1000} seconds, so choose a longer beat`);
   return tx(() => {
     if (liveChallenge(beat.id)) throw conflict("This beat already has a challenge running");
     if (one("SELECT 1 FROM beats WHERE id=? AND exclusive_hold_until > ?", beat.id, now())) throw conflict("Someone is buying the exclusive right now. Try again in a few minutes");
@@ -85,6 +86,7 @@ const readyEntries = (challengeId: string) =>
 
 function cancel(c: any, reason: string) {
   run("UPDATE challenges SET status='cancelled', cancel_reason=?, finished_at=? WHERE id=?", reason, now(), c.id);
+  dropGuide(c);
   for (const p of all("SELECT user_id FROM challenge_participants WHERE challenge_id=?", c.id)) notify(p.user_id, "challenge", `“${c.title}” was cancelled`, reason, `/challenges/${c.id}`);
 }
 
@@ -137,6 +139,46 @@ export function downloadChallengeBeat(actorIn: Actor | null, id: string) {
   if (!a || a.scan_status !== "clean") throw notFound("The beat file isn't available");
   audit(actor.id, "asset.download", "asset", a.id, { challengeId: id });
   return { url: signUrl(a.id, 120, "attachment"), expiresIn: 120 };
+}
+
+const makingGuide = new Map<string, Promise<string>>();
+
+/** The same untagged beat for recording in the browser, as a smaller MP3 (kind to mobile data). Made once per challenge. */
+export async function challengeGuide(actorIn: Actor | null, id: string) {
+  const actor = requireVerified(actorIn);
+  const c = load(id);
+  assertJoined(c, actor.id);
+  assertOpen(c);
+  const a = one("SELECT id, owner_user_id, mime, object_key, scan_status FROM assets WHERE id=?", beatOf(c).master_asset_id);
+  if (!a || a.scan_status !== "clean") throw notFound("The beat file isn't available");
+  let guide = a.id as string;
+  if (a.mime === "audio/wav" && hasFfmpeg()) {
+    if (c.guide_asset_id && c.guide_source_id === a.id) guide = c.guide_asset_id;
+    else {
+      let job = makingGuide.get(id);
+      if (!job) {
+        job = (async () => {
+          const data = new Uint8Array(await wavToMp3(new Uint8Array(await fs.promises.readFile(keyPath(a.object_key))), 256));
+          const g = putObject({ ownerId: a.owner_user_id, kind: "challenge", filename: "beat.mp3", mime: "audio/mpeg", data }).id;
+          run("UPDATE challenges SET guide_asset_id=?, guide_source_id=? WHERE id=?", g, a.id, id);
+          if (c.guide_asset_id) removeAssets(c.guide_asset_id);
+          return g;
+        })().finally(() => makingGuide.delete(id));
+        makingGuide.set(id, job);
+      }
+      // If it can't be compressed, the original still works; it's just a bigger download.
+      guide = await job.catch((e) => { console.error(`[challenge] guide for ${id} failed: ${e?.message ?? e}`); return a.id as string; });
+    }
+  }
+  audit(actor.id, "asset.download", "asset", guide, { challengeId: id, recorder: true });
+  return { url: signUrl(guide, 120, "attachment"), expiresIn: 120 };
+}
+
+function dropGuide(c: any) {
+  const g = one("SELECT guide_asset_id g FROM challenges WHERE id=?", c.id)?.g;
+  if (!g) return;
+  run("UPDATE challenges SET guide_asset_id=NULL, guide_source_id=NULL WHERE id=?", c.id);
+  removeAssets(g);
 }
 
 // ---------------- Entries
@@ -387,6 +429,7 @@ function finish(c: any, entryId: string, by: "host" | "fans") {
   const e = one("SELECT * FROM challenge_entries WHERE id=?", entryId)!;
   const { orderId } = grantPrizeLicence(e.user_id, c.prize_license_version_id, c.title);
   run("UPDATE challenges SET status='finished', winner_entry_id=?, winner_order_id=?, decided_by=?, finished_at=? WHERE id=?", entryId, orderId, by, now(), c.id);
+  dropGuide(c);
   audit(by === "host" ? c.host_user_id : null, "challenge.winner", "challenge", c.id, { entryId, orderId, by });
   const link = `/challenges/${c.id}`;
   notify(e.user_id, "challenge", `You won “${c.title}” 🏆`, `Your licence is ready in your library.${c.extra_prize ? ` You also won: ${c.extra_prize}.` : ""}`, `/orders/${orderId}`);
