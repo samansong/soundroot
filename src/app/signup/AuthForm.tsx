@@ -11,7 +11,8 @@ const ROLES = [
   { v: "studio_owner", t: "Studio owner", d: "Run bookings, clients, projects and revenue" },
 ] as const;
 
-const DEMO = [
+// One-click demo logins, for local development only: production builds drop them entirely.
+const DEMO = process.env.NODE_ENV === "production" ? [] : [
   ["Artist", "ama@soundroot.test"], ["Producer", "kofi.sound@soundroot.test"], ["Studio owner", "efua@soundroot.test"],
   ["Engineer", "kofi.eng@soundroot.test"], ["Admin", "admin@soundroot.test"],
 ];
@@ -66,7 +67,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
           {mode === "login" ? <>New here? <Link className="gold" href={`/signup${safeNext ? `?next=${safeNext}` : ""}`}>Create an account</Link></> : <>Have an account? <Link className="gold" href="/login">Sign in</Link></>}
         </div>
       </div>
-      {mode === "login" && (
+      {process.env.NODE_ENV !== "production" && mode === "login" && (
         <div className="card flat tight stack" style={{ gap: 10 }}>
           <div className="row between"><b className="small">Demo accounts</b><span className="xs muted">development seed data</span></div>
           <div className="row wrap" style={{ gap: 6 }}>
