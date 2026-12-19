@@ -9,7 +9,7 @@ import { badRequest, conflict, forbidden, notFound } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { enqueue, registerJob, registerSweep } from "../queue.ts";
 import { AUDIO_TYPES, keyPath, MAX_AUDIO_BYTES, putObject, signUrl, sniff } from "../storage.ts";
-import { decodeWav, durationMs, peaks } from "../audio/wav.ts";
+import { decodeWav, durationMs, encodeWav, makePreview, peaks } from "../audio/wav.ts";
 import { decodeToWav, FfmpegInterrupted, hasFfmpeg, wavToMp3 } from "../audio/ffmpeg.ts";
 import { coverUrls, type LicenseTerms, ownBeat } from "./catalog.ts";
 import { encodeCover, removeAssets } from "./beat-covers.ts";
@@ -141,7 +141,37 @@ export function downloadChallengeBeat(actorIn: Actor | null, id: string) {
   return { url: signUrl(a.id, 120, "attachment"), expiresIn: 120 };
 }
 
-const makingGuide = new Map<string, Promise<string>>();
+const makingGuide = new Map<string, Promise<string>>(), makingTagged = new Map<string, Promise<string>>();
+
+/**
+ * The whole beat in preview quality with the chime on it, so anyone can try singing on it before joining.
+ * No account needed. The untagged beat still needs a confirmed email and the challenge licence.
+ */
+export async function taggedGuide(id: string) {
+  const c = load(id);
+  assertOpen(c);
+  const a = one("SELECT id, owner_user_id, mime, object_key, scan_status FROM assets WHERE id=?", beatOf(c).master_asset_id);
+  if (!a || a.scan_status !== "clean") throw notFound("The beat file isn't available");
+  let tagged = c.tagged_source_id === a.id ? (c.tagged_asset_id as string | null) : null;
+  if (!tagged) {
+    let job = makingTagged.get(id);
+    if (!job) {
+      job = (async () => {
+        const bytes = a.mime === "audio/wav" ? await fs.promises.readFile(keyPath(a.object_key)) : await decodeToWav(keyPath(a.object_key));
+        const wav = encodeWav(makePreview(decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)), { maxSeconds: 900 }));
+        const mp3 = hasFfmpeg();
+        const g = putObject({ ownerId: a.owner_user_id, kind: "challenge", filename: mp3 ? "tagged.mp3" : "tagged.wav", mime: mp3 ? "audio/mpeg" : "audio/wav", data: mp3 ? new Uint8Array(await wavToMp3(wav)) : wav }).id;
+        const old = one("SELECT tagged_asset_id t FROM challenges WHERE id=?", id)?.t;
+        run("UPDATE challenges SET tagged_asset_id=?, tagged_source_id=? WHERE id=?", g, a.id, id);
+        if (old) removeAssets(old);
+        return g;
+      })().finally(() => makingTagged.delete(id));
+      makingTagged.set(id, job);
+    }
+    tagged = await job;
+  }
+  return { url: signUrl(tagged, 120, "attachment"), expiresIn: 120 };
+}
 
 /** The same untagged beat for recording in the browser, as a smaller MP3 (kind to mobile data). Made once per challenge. */
 export async function challengeGuide(actorIn: Actor | null, id: string) {
@@ -175,10 +205,10 @@ export async function challengeGuide(actorIn: Actor | null, id: string) {
 }
 
 function dropGuide(c: any) {
-  const g = one("SELECT guide_asset_id g FROM challenges WHERE id=?", c.id)?.g;
-  if (!g) return;
-  run("UPDATE challenges SET guide_asset_id=NULL, guide_source_id=NULL WHERE id=?", c.id);
-  removeAssets(g);
+  const x = one("SELECT guide_asset_id g, tagged_asset_id t FROM challenges WHERE id=?", c.id);
+  if (!x?.g && !x?.t) return;
+  run("UPDATE challenges SET guide_asset_id=NULL, guide_source_id=NULL, tagged_asset_id=NULL, tagged_source_id=NULL WHERE id=?", c.id);
+  for (const a of [x.g, x.t]) if (a) removeAssets(a);
 }
 
 // ---------------- Entries
@@ -332,6 +362,19 @@ function assertCanVote(c: any, actor: Actor) {
   if (c.host_user_id === actor.id) throw forbidden("You choose the winner, so you don't vote");
 }
 
+/** The inbox behind an address: "+tags" (and dots, at Gmail) all reach the same person. */
+export function inboxOf(email: string) {
+  const [name, domain] = email.toLowerCase().split("@"), box = name.split("+")[0];
+  return /^(gmail|googlemail)\.com$/.test(domain) ? `${box.replaceAll(".", "")}@gmail.com` : `${box}@${domain}`;
+}
+/** One person, one ballot: someone else voting from the same inbox stops this account's first vote. */
+function assertOneBallot(id: string, actor: Actor) {
+  if (myVotes(id, actor.id)) return;
+  const inbox = inboxOf(actor.email);
+  const others = all("SELECT DISTINCT u.email FROM challenge_matchups m JOIN users u ON u.id=m.voter_id WHERE m.challenge_id=? AND m.voted_at IS NOT NULL AND m.voter_id!=?", id, actor.id);
+  if (others.some((o) => inboxOf(o.email) === inbox)) throw forbidden("You've already voted here with another version of this email address");
+}
+
 /** Blind on purpose: no names, titles or entry ids until the vote is in. */
 function pairView(m: any, byId: Map<string, any>, userId: string) {
   const side = (id: string) => {
@@ -347,6 +390,7 @@ export function nextPair(actorIn: Actor | null, id: string) {
   return tx(() => {
     const c = load(id);
     assertCanVote(c, actor);
+    assertOneBallot(id, actor);
     const entries = readyEntries(id).filter((e) => e.user_id !== actor.id);
     const byId = new Map(entries.map((e) => [e.id as string, e]));
     const open = one("SELECT * FROM challenge_matchups WHERE challenge_id=? AND voter_id=? AND voted_at IS NULL AND skipped_at IS NULL", id, actor.id);
@@ -385,6 +429,7 @@ export function voteOnPair(actorIn: Actor | null, matchupId: string, input: unkn
   const m = one("SELECT * FROM challenge_matchups WHERE id=? AND voter_id=?", matchupId, actor.id);
   if (!m) throw notFound("That pair wasn't given to you");
   assertCanVote(load(m.challenge_id), actor);
+  assertOneBallot(m.challenge_id, actor);
   if (m.voted_at || m.skipped_at) throw conflict("You've already dealt with this pair");
   const skip = () => run("UPDATE challenge_matchups SET skipped_at=? WHERE id=?", now(), m.id);
   if ("skip" in d) { skip(); return { skipped: true as const }; }
@@ -540,7 +585,7 @@ export function getChallenge(actor: Actor | null, id: string) {
     winnerEntryId: c.winner_entry_id as string | null, decidedBy: c.decided_by as "host" | "fans" | null,
     terms: challengeTerms(s.beat.title, s.host.name),
     viewer: {
-      signedIn: !!actor, name: actor?.name ?? "", verified: !!actor?.emailVerified, isHost: actor?.id === c.host_user_id, isAdmin: !!actor && hasRole(actor, "admin"),
+      signedIn: !!actor, name: actor?.name ?? "", email: actor?.email ?? "", verified: !!actor?.emailVerified, isHost: actor?.id === c.host_user_id, isAdmin: !!actor && hasRole(actor, "admin"),
       joined: !!actor && !!one("SELECT 1 FROM challenge_participants WHERE challenge_id=? AND user_id=?", id, actor.id),
       entry: mine ? {
         id: mine.id as string, title: mine.title as string, artist: mine.artist_name as string, live: !!mine.stream_asset_id && !mine.removed_at, processing: !!mine.pending_asset_id,

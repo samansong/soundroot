@@ -6,7 +6,7 @@ import { IconImage, IconTrash } from "@/components/icons";
 import { api, Avatar, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 
 type Account = {
-  name: string; email: string; phone: string; emailVerified: boolean; avatarUrl: string | null; roles: string[];
+  name: string; email: string; phone: string; emailVerified: boolean; avatarUrl: string | null; roles: string[]; hasPassword: boolean;
   producer: { displayName: string; slug: string; bio: string; city: string } | null;
 };
 
@@ -91,21 +91,21 @@ export function AccountForm({ initial }: { initial: Account }) {
           <label className="label">New email<input className="input" type="email" autoComplete="email" value={email.email} onChange={(e) => setEmail({ ...email, email: e.target.value })} /></label>
           <label className="label">Current password<input className="input" type="password" autoComplete="current-password" value={email.password} onChange={(e) => setEmail({ ...email, password: e.target.value })} /></label>
         </div>
-        <span className="xs muted">We'll send a confirmation link to the new address and a notice to your current one. Buying and payouts pause until the new address is confirmed.</span>
-        <button className="btn" style={{ justifySelf: "start" }} disabled={busy || !email.email.includes("@") || !email.password}
+        <span className="xs muted">{!acc.hasPassword && "Add a password below before you change your email. "}We'll send a confirmation link to the new address and a notice to your current one. Buying and payouts pause until the new address is confirmed.</span>
+        <button className="btn" style={{ justifySelf: "start" }} disabled={busy || !acc.hasPassword || !email.email.includes("@") || !email.password}
           onClick={() => run(async () => { const r = await api<{ email: string }>("/api/v1/me/email", { method: "POST", json: email }); setAcc({ ...acc, email: r.email, emailVerified: false }); setEmail({ email: "", password: "" }); refresh(); }, "Email changed — check your inbox to confirm it")}>Change email</button>
       </section>
 
       <section className="card stack">
         <h3>Password</h3>
         <div className="field-row">
-          <label className="label">Current password<input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></label>
+          {acc.hasPassword && <label className="label">Current password<input className="input" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></label>}
           <label className="label">New password<input className="input" type="password" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></label>
           <label className="label">Confirm new password<input className="input" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></label>
         </div>
-        <span className={`xs ${pwMismatch ? "" : "muted"}`} style={pwMismatch ? { color: "var(--bad)" } : undefined}>{pwMismatch ? "The new passwords don't match." : "At least 10 characters. Changing it signs you out on your other devices."}</span>
-        <button className="btn" style={{ justifySelf: "start" }} disabled={busy || !pw.current || pw.next.length < 10 || pw.next !== pw.confirm}
-          onClick={() => run(async () => { await api("/api/v1/me/password", { method: "POST", json: { current: pw.current, next: pw.next } }); setPw({ current: "", next: "", confirm: "" }); }, "Password changed — other devices were signed out")}>Change password</button>
+        <span className={`xs ${pwMismatch ? "" : "muted"}`} style={pwMismatch ? { color: "var(--bad)" } : undefined}>{pwMismatch ? "The new passwords don't match." : acc.hasPassword ? "At least 10 characters. Changing it signs you out on your other devices." : "You sign in with email codes. Add a password of at least 10 characters if you'd like to use one too."}</span>
+        <button className="btn" style={{ justifySelf: "start" }} disabled={busy || (acc.hasPassword && !pw.current) || pw.next.length < 10 || pw.next !== pw.confirm}
+          onClick={() => run(async () => { await api("/api/v1/me/password", { method: "POST", json: { current: pw.current, next: pw.next } }); setPw({ current: "", next: "", confirm: "" }); setAcc({ ...acc, hasPassword: true }); }, acc.hasPassword ? "Password changed. Other devices were signed out" : "Password added")}>{acc.hasPassword ? "Change password" : "Add password"}</button>
       </section>
     </div>
   );

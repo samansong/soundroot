@@ -824,6 +824,7 @@ body:has(.lightbox) .mobile-nav, body:has(.lightbox) .playerbar { visibility: hi
 .ch-beat { display: flex; align-items: center; gap: 14px; padding: 12px; }
 .ch-prize { display: grid; gap: 4px; font-size: 1.1rem; overflow-wrap: anywhere; }
 .ch-panel { align-content: start; min-width: 0; }
+.gate-code { font-size: 1.5rem !important; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }
 .ch-terms { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 0.86rem; color: var(--text-2); }
 .ch-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
 .ch-step > span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.82rem; border: 1px solid var(--line-2); color: var(--teal-2); }

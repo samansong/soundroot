@@ -182,6 +182,22 @@ export function welcomeEmail(d: { name: string; roles: string[]; verify?: { path
   };
 }
 
+// ---------------------------------------------------------------- Sign-in code
+
+export function loginCodeEmail(d: { code: string; minutes: number }): Rendered {
+  const body = `
+    ${pill("Your code", C.teal)}
+    ${h1("Here's your SoundzRoot code")}
+    ${p("Type it into the page you came from to carry on.")}
+    <div style="margin-top:26px;padding:22px 10px;text-align:center;background:${C.ink2};border:1px solid ${C.gold}55;border-radius:18px;font-family:'Courier New',monospace;font-size:38px;font-weight:700;letter-spacing:10px;color:${C.gold2};">${esc(d.code)}</div>
+    ${p(`It works once and expires in ${d.minutes} minutes. Never share it: SoundzRoot will not ask you for it. If you didn't ask for a code, you can ignore this email.`, `font-size:13px;line-height:20px;color:${C.muted};`)}`;
+  return {
+    subject: `${d.code} is your SoundzRoot code`,
+    html: layout({ preheader: `${d.code} is your code. It expires in ${d.minutes} minutes.`, body, footerNote: "You're receiving this because this address was entered on SoundzRoot." }),
+    text: `${d.code} is your SoundzRoot code.\n\nType it into the page you came from. It works once and expires in ${d.minutes} minutes. Never share it.\n\nIf you didn't ask for a code, you can ignore this email.`,
+  };
+}
+
 // ---------------------------------------------------------------- Studio staff invite
 
 export function inviteEmail(d: { studioName: string; inviterName: string; role: string; path: string; expiresInHours: number }): Rendered {

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CHIRP_GAP_S, CHIRPS, chirp, deEss, filter, limit, loudness, master, measureDelay, processVoice, STYLES, type StyleId } from "../src/lib/recorder/dsp.ts";
-import { assignTake, makeClips, makeSections, type TakeInfo } from "../src/lib/recorder/arrange.ts";
+import { assignTake, copyDelay, makeClips, makeSections, type TakeInfo } from "../src/lib/recorder/arrange.ts";
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
@@ -97,4 +97,16 @@ test("retakes replace the right parts and cuts land in the silence between words
   assert.ok(Math.abs(clips[1].from - 18.9) < 0.06 && clips[0].to === clips[1].from);
   assert.ok(Math.abs(clips[2].from - 38.7) < 0.06 && clips[1].to === clips[2].from);
   assert.equal(makeClips("lead", sec, ["a", null, "a"], takes, 0.6, () => 0).length, 2);
+});
+
+test("takes sung over the tagged copy land in the right place on the clean beat", () => {
+  // The same looping music at two qualities, the copy starting late and with chimes on it.
+  const music = (t: number) => (t < 0 ? 0 : Math.sin(2 * Math.PI * 55 * t) * Math.exp(-((t % 0.6) * 8)) + 0.4 * Math.sin(2 * Math.PI * (220 + 110 * (Math.floor(t / 1.2) % 4)) * t) * Math.exp(-((t % 0.3) * 6)));
+  for (const late of [0, 0.0505, -0.026]) {
+    const a = Float32Array.from({ length: 44100 * 20 }, (_, i) => 0.5 * music(i / 44100));
+    const b = Float32Array.from({ length: 48000 * 20 }, (_, i) => { const t = i / 48000; return 0.3 * music(t - late) + (t % 9 > 4 && t % 9 < 4.4 ? 0.12 * Math.sin(2 * Math.PI * 1568 * t) : 0); });
+    const d = copyDelay(a, 44100, b, 48000);
+    assert.ok(Math.abs(d - late) < 0.0006, `${late}: ${d}`);
+  }
+  assert.equal(copyDelay(noise(44100 * 10, 0.3), 44100, noise(44100 * 10, 0.3), 44100), 0); // unrelated audio: leave it alone
 });

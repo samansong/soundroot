@@ -51,3 +51,34 @@ export function makeClips(lane: Lane, sections: Section[], chosen: (string | nul
   });
   return clips.filter((c) => c.to - c.from > 0.05);
 }
+
+/** Mono at 6 kHz: plenty for lining up two copies of the same music, and quick to compare. */
+function coarse(x: Float32Array, rate: number) {
+  const step = rate / 6000, out = new Float32Array(Math.floor(x.length / step));
+  for (let i = 0; i < out.length; i++) {
+    const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step));
+    let s = 0;
+    for (let j = a; j < b; j++) s += x[j];
+    out[i] = s / (b - a);
+  }
+  return out;
+}
+
+/**
+ * How many seconds later the music sits in `copy` than in `original`. Compressed files start with a sliver of silence that
+ * differs from file to file, which would push a voice recorded over one of them off the beat of the other.
+ */
+export function copyDelay(original: Float32Array, rateA: number, copy: Float32Array, rateB: number): number {
+  const a = coarse(original, rateA), b = coarse(copy, rateB), reach = 900, len = Math.min(60_000, Math.min(a.length, b.length) - reach * 2);
+  if (len < 6000) return 0;
+  const from = reach + Math.floor((Math.min(a.length, b.length) - reach * 2 - len) / 3);
+  let ea = 0, best = 0, at = 0;
+  for (let i = 0; i < len; i++) ea += a[from + i] ** 2;
+  for (let lag = -reach; lag <= reach; lag++) {
+    let s = 0, eb = 0;
+    for (let i = 0; i < len; i++) { const v = b[from + i + lag]; s += a[from + i] * v; eb += v * v; }
+    const r = s / Math.sqrt(ea * eb || 1);
+    if (r > best) { best = r; at = lag; }
+  }
+  return best > 0.5 ? at / 6000 : 0;
+}

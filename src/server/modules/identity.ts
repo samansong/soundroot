@@ -2,9 +2,10 @@ import crypto from "node:crypto";
 // Identity module: signup, login, roles, profile bootstrap, notifications, data export.
 import { z } from "zod";
 import { all, insert, now, one, run, uuid } from "../db.ts";
-import { type Actor, type Role, createSession, newUser, requireActor, verifyPassword } from "../auth.ts";
-import { queueVerificationEmail, queueWelcomeEmail } from "../email/send.ts";
-import { AppError, badRequest, conflict, unauthorized } from "../errors.ts";
+import { type Actor, type Role, createSession, destroyOtherSessions, hasRole, loadActor, newUser, NO_PASSWORD, requireActor, verifyPassword } from "../auth.ts";
+import { deliver, queueVerificationEmail, queueWelcomeEmail } from "../email/send.ts";
+import { AppError, badRequest, conflict, forbidden, unauthorized } from "../errors.ts";
+import { loginCodeEmail } from "../email/templates.ts";
 import { audit } from "../audit.ts";
 import { ensureProducerProfile } from "./catalog.ts";
 import { claimClientRecords } from "./project-sharing.ts";
@@ -102,11 +103,15 @@ export function verifyEmail(token: string): VerifyResult {
   if (!v) return { status: "invalid" };
   if (v.email_verified_at) return { status: "already", name: v.name, email: v.email };
   if (v.used_at || v.expires_at < now()) return { status: "expired", name: v.name, email: v.email };
-  run("UPDATE users SET email_verified_at=? WHERE id=? AND email_verified_at IS NULL", now(), v.user_id);
-  run("UPDATE email_verifications SET used_at=? WHERE user_id=? AND used_at IS NULL", now(), v.user_id);
-  audit(v.user_id, "user.email_verified", "user", v.user_id);
-  claimClientRecords(v.user_id); // join any studio projects where this email is the client
+  markVerified(v.user_id);
   return { status: "verified", name: v.name, email: v.email };
+}
+
+function markVerified(userId: string) {
+  run("UPDATE users SET email_verified_at=? WHERE id=? AND email_verified_at IS NULL", now(), userId);
+  run("UPDATE email_verifications SET used_at=? WHERE user_id=? AND used_at IS NULL", now(), userId);
+  audit(userId, "user.email_verified", "user", userId);
+  claimClientRecords(userId); // join any studio projects where this email is the client
 }
 
 /** Re-sends the link. Limited to one per minute and five per day per account. */
@@ -118,4 +123,84 @@ export function resendVerification(actorIn: Actor | null) {
   if (recent.length >= 5) throw new AppError(429, "rate_limited", "Too many verification emails today. Check your spam folder, or try again tomorrow.");
   queueVerificationEmail(actor.id);
   return { sent: true, email: actor.email };
+}
+
+// ---------------------------------------------------------------- Email codes: confirm an address and sign in (or join) in one step
+
+export const CODE_MINUTES = 10;
+const CODE_TRIES = 5, CODES_PER_HOUR = 5, CODES_PER_DAY = 10, CODES_PER_IP = 40;
+const codesByIp = new Map<string, { n: number; until: number }>();
+
+function parseEmail(v: unknown) {
+  const r = z.string().trim().toLowerCase().email().max(120).safeParse(v);
+  if (!r.success) throw badRequest("Enter a valid email address");
+  return r.data;
+}
+
+/** Stores a fresh code for this address (older ones stop working) and returns it. */
+export function issueLoginCode(email: string) {
+  const id = uuid(), code = String(crypto.randomInt(1_000_000)).padStart(6, "0");
+  run("DELETE FROM login_codes WHERE created_at < ?", new Date(Date.now() - 2 * 86400_000).toISOString());
+  insert("login_codes", { id, email, code_hash: sha(`${id}:${code}`), expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString(), created_at: now() });
+  return { id, code };
+}
+
+/** Emails a sign-in code. Sent straight away, not through the queue: someone is waiting for it. The answer never says whether an account exists. */
+export async function requestCode(input: any, ip: string) {
+  const email = parseEmail(input?.email);
+  const since = (ms: number) => one<{ n: number; last: string | null }>("SELECT COUNT(*) n, MAX(created_at) last FROM login_codes WHERE email=? AND created_at > ?", email, new Date(Date.now() - ms).toISOString())!;
+  const hour = since(3600_000), limited = (m: string) => new AppError(429, "rate_limited", m);
+  if (hour.last && Date.parse(hour.last) > Date.now() - 30_000) throw limited("We just sent a code. Check your inbox and spam folder, or wait 30 seconds to get another.");
+  if (hour.n >= CODES_PER_HOUR || since(86400_000).n >= CODES_PER_DAY) throw limited("That's a lot of codes for one address. Use the newest one, or try again later.");
+  const b = codesByIp.get(ip), open = b && b.until > Date.now() ? b : { n: 0, until: Date.now() + 3600_000 };
+  if (open.n >= CODES_PER_IP) throw limited("Too many codes were requested from this connection. Try again in an hour.");
+  if (codesByIp.size > 5000) codesByIp.clear();
+  codesByIp.set(ip, { ...open, n: open.n + 1 });
+
+  const { id, code } = issueLoginCode(email);
+  try {
+    const r = await deliver(email, loginCodeEmail({ code, minutes: CODE_MINUTES }), `code-${id}`);
+    if ("rejected" in r) throw badRequest("We couldn't send to that address. Check it for typos.");
+    if ("skipped" in r && process.env.NODE_ENV === "development") console.log(`[login code] ${email} ${code}`);
+  } catch (e) {
+    run("UPDATE login_codes SET expires_at=? WHERE id=?", now(), id);
+    if (e instanceof AppError) throw e;
+    console.error("[login code] could not send:", e);
+    throw new AppError(502, "email_failed", "We couldn't send the email just now. Try again in a minute.");
+  }
+  return { sent: true, email };
+}
+
+/** Checks a code. Signs in to the account with that address, or creates one. */
+export function verifyCode(actor: Actor | null, input: any) {
+  const email = parseEmail(input?.email), code = String(input?.code ?? "").replace(/\D/g, "");
+  if (code.length !== 6) throw badRequest("Enter the 6-digit code from the email", "bad_code");
+  // Only the newest code counts.
+  const row = one("SELECT * FROM login_codes WHERE email=? ORDER BY created_at DESC, rowid DESC LIMIT 1", email);
+  if (!row || row.used_at || row.expires_at <= now()) throw badRequest("That code has expired. Send yourself a new one.", "code_expired");
+  if (row.attempts >= CODE_TRIES) throw badRequest("Too many wrong tries. Send yourself a new code.", "code_expired");
+  run("UPDATE login_codes SET attempts=attempts+1 WHERE id=?", row.id);
+  if (!crypto.timingSafeEqual(Buffer.from(sha(`${row.id}:${code}`)), Buffer.from(row.code_hash))) throw badRequest("That code isn't right. Check the newest email from us.", "bad_code");
+  run("UPDATE login_codes SET used_at=? WHERE id=?", now(), row.id);
+
+  const u = one("SELECT id, email_verified_at FROM users WHERE email=?", email);
+  if (!u) {
+    const typed = String(input?.name ?? "").trim().slice(0, 60);
+    const guess = email.split("@")[0].replace(/\+.*/, "").replace(/[._-]+/g, " ").trim().slice(0, 60);
+    const userId = newUser({ email, name: typed.length >= 2 ? typed : guess.length >= 2 ? guess : "Listener", password: null, roles: ["artist"] });
+    audit(userId, "user.signup", "user", userId, { roles: ["artist"], by: "code" });
+    claimClientRecords(userId);
+    queueWelcomeEmail(userId);
+    return { userId, isNew: true, session: createSession(userId) };
+  }
+  const userId = u.id as string, same = actor?.id === userId;
+  if (hasRole(loadActor(userId)!, "admin")) throw forbidden("This account signs in with its password.");
+  if (!u.email_verified_at) {
+    // Nobody had proved this address was theirs, so whoever set the password may not be its owner. Unless it's this
+    // very browser that is signed in to the account, the old password and sessions stop working.
+    if (!same) { run("UPDATE users SET password_hash=? WHERE id=?", NO_PASSWORD, userId); destroyOtherSessions(userId, undefined); }
+    markVerified(userId);
+  }
+  audit(userId, "user.code_sign_in", "user", userId);
+  return { userId, isNew: false, session: same ? null : createSession(userId) };
 }

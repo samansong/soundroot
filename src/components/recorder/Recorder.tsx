@@ -3,18 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { assignTake, type Clip, type Lane, makeClips, makeSections } from "../../lib/recorder/arrange.ts";
+import { assignTake, type Clip, copyDelay, type Lane, makeClips, makeSections } from "../../lib/recorder/arrange.ts";
 import { STYLES, type StyleId, toFloat, toInt16, VOICE_LUFS } from "../../lib/recorder/dsp.ts";
 import { ShareButton } from "@/app/challenges/parts";
 import { Artwork } from "@/components/Artwork";
+import { EmailGate, type GateViewer } from "@/components/EmailGate";
 import { IconArrow, IconCheck, IconDownload, IconMic, IconPause, IconPlay, IconTrash } from "@/components/icons";
 import { player } from "@/components/player-store";
-import { api, uploadWithProgress, useToast } from "@/components/ui";
+import { api, Modal, uploadWithProgress, useToast } from "@/components/ui";
 import { fmtTime, Waveform } from "@/components/visuals";
 import { runJob, stopJobs } from "./jobs";
 import { Mic, micProblem } from "./mic";
 import { playScene, practiceBeat, renderScene, type Scene } from "./mixer";
-import { clearProject, deleteTake, type Draft, loadDraft, loadTakes, type Mix, saveDraft, saveTake, type Take } from "./store";
+import { clearProject, deleteTake, dropDraft, type Draft, loadDraft, loadTakes, type Mix, saveDraft, saveTake, type Take } from "./store";
 
 const MIN_SONG_S = 46;
 const FRESH_MIX: Mix = { style: "clean", voice: 0, adlib: 0, fx: 1, nudge: 0, trim: false };
@@ -30,10 +31,17 @@ export type RecorderProps = {
   beat: { title: string; by: string; bpm: number; hue: number; artSeed: number; cover: string | null };
   artist: string;
   entered: boolean;
+  /** Set until they have joined: they try it on the tagged beat, and join when they enter. */
+  trial?: { viewer: GateViewer; terms: string[] } | null;
+  /** Where takes made before joining were kept. They move over once the artist has joined. */
+  trialProject?: string;
 };
+const draftOf = (challengeId: string | null, userId: string) => `${challengeId}:${userId}`;
+/** One channel of a beat, for comparing two copies of it. */
+const mono = (b: AudioBuffer) => { const x = b.getChannelData(0).slice(); for (let c = 1; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += d[i]; } return x; };
 type Phase = "idle" | "count" | "rec" | "saving" | "play";
 
-export function Recorder({ project, challengeId, back, beat: info, artist: artistName, entered }: RecorderProps) {
+export function Recorder({ project, challengeId, back, beat: info, artist: artistName, entered: enteredAtStart, trial = null, trialProject }: RecorderProps) {
   const toast = useToast(), router = useRouter();
   const [step, setStep] = useState<"setup" | "record" | "mix">("setup");
   const [problem, setProblem] = useState<string | null>(null);
@@ -59,6 +67,14 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
   const [progress, setProgress] = useState<{ text: string; p: number } | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [tagged, setTagged] = useState(!!trial);
+  const [entered, setEntered] = useState(enteredAtStart);
+  const [gate, setGate] = useState(false);
+  const [sendNow, setSendNow] = useState(false);
+  const joinedAs = useRef<string | null>(null);
+  const home = useRef(project); // where drafts are saved; changes when a trial turns into an entry
+  const takesNow = useRef(takes);
+  takesNow.current = takes;
 
   const voices = useRef(new Map<string, AudioBuffer>());
   const playCtx = useRef<AudioContext | null>(null);
@@ -99,7 +115,18 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
     setProblem(micProblem());
     (async () => {
       try {
-        const [d, t] = await Promise.all([loadDraft(project), loadTakes(project)]);
+        home.current = project;
+        let [d, t] = await Promise.all([loadDraft(project), loadTakes(project)]);
+        const tried = trialProject && trialProject !== project ? await loadTakes(trialProject) : [];
+        if (tried.length) {
+          const td = await loadDraft(trialProject!), from = t.reduce((m, x) => Math.max(m, x.n), 0);
+          const moved = tried.map((x) => ({ ...x, project, n: x.n + from }));
+          for (const x of moved) await saveTake(x);
+          await dropDraft(trialProject!);
+          const fill = (a: (string | null)[] = [], b: (string | null)[] = []) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => a[i] ?? b[i] ?? null);
+          if (td) d = d && t.length ? { ...d, chosen: { lead: fill(d.chosen.lead, td.chosen.lead), adlib: fill(d.chosen.adlib, td.chosen.adlib) } } : { ...td, key: project };
+          t = [...t, ...moved];
+        }
         if (!alive.current) return;
         setTakes(t.sort((a, b) => a.n - b.n));
         if (d) { setChosen(d.chosen); setMix({ ...FRESH_MIX, ...d.mix }); setTitle(d.title); setArtist(d.artist || artistName); }
@@ -117,7 +144,7 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!loaded) return;
-    const t = setTimeout(() => void saveDraft({ key: project, chosen, mix, title, artist, count: takes.length }).catch(() => setUnsaved(true)), 400);
+    const t = setTimeout(() => void saveDraft({ key: home.current, chosen, mix, title, artist, count: takes.length }).catch(() => setUnsaved(true)), 400);
     return () => clearTimeout(t);
   }, [loaded, project, chosen, mix, title, artist, takes.length]);
   useEffect(() => {
@@ -128,20 +155,32 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
   }, [phase, progress, unsaved, takes.length]);
 
   // ---------------- Getting ready
-  const loadBeat = useCallback(async (ctx: AudioContext) => {
-    if (beat) return;
-    let b: AudioBuffer;
-    if (challengeId) {
-      const { url } = await api<{ url: string }>(`/api/v1/challenges/${challengeId}`, { method: "POST", json: { action: "guide" } });
-      const r = await fetch(url);
-      if (!r.ok) throw new Error("We couldn't get the beat. Check your connection and try again.");
-      b = await ctx.decodeAudioData(await r.arrayBuffer());
-    } else b = practiceBeat(ctx);
+  const fetchBeat = useCallback(async (ctx: AudioContext, action: "guide" | "tagged") => {
+    const { url } = await api<{ url: string }>(`/api/v1/challenges/${challengeId}`, { method: "POST", json: { action } });
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("We couldn't get the beat. Check your connection and try again.");
+    return ctx.decodeAudioData(await r.arrayBuffer());
+  }, [challengeId]);
+  /** Moves takes sung over the tagged beat to the same spot on the clean one, and keeps them under `to`. */
+  const realign = useCallback(async (clean: AudioBuffer, old: AudioBuffer, to: string) => {
+    const late = copyDelay(mono(clean), clean.sampleRate, mono(old), old.sampleRate);
+    const next = takesNow.current.map((t) => (t.tagged ? { ...t, project: to, tagged: false, start: t.start - late, end: t.end - late } : t));
+    for (const t of next) await saveTake(t).catch(() => setUnsaved(true));
+    setTakes(next);
+  }, []);
+  const prepare = useCallback(async (b: AudioBuffer) => {
     const mid = Math.max(0, Math.floor(b.length / 2 - b.sampleRate * 45));
     const part = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c).slice(mid, mid + b.sampleRate * 90));
     setBeatLufs(await runJob<number>({ kind: "loudness", channels: part, rate: b.sampleRate }, { transfer: part.map((p) => p.buffer) }));
     setBeat(b);
-  }, [beat, challengeId]);
+  }, []);
+  const loadBeat = useCallback(async (ctx: AudioContext) => {
+    if (beat) return;
+    if (!challengeId) return prepare(practiceBeat(ctx));
+    const b = await fetchBeat(ctx, tagged ? "tagged" : "guide");
+    if (!tagged && takesNow.current.some((t) => t.tagged)) await realign(b, await fetchBeat(ctx, "tagged"), home.current);
+    await prepare(b);
+  }, [beat, challengeId, tagged, fetchBeat, realign, prepare]);
 
   const openMic = async (deviceId?: string) => {
     stopPlay();
@@ -312,7 +351,7 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
       toast(lost ? GONE : top < 0.004 ? "We didn't hear anything. Check your microphone" : "That take was too short, so it wasn't kept", "bad");
       return;
     }
-    const t: Take = { id: crypto.randomUUID(), project, lane: r.lane, start: at, from: r.target, end, rate, pcm: toInt16(heard), n: (takes.at(-1)?.n ?? 0) + 1, createdAt: Date.now() };
+    const t: Take = { id: crypto.randomUUID(), project: home.current, tagged, lane: r.lane, start: at, from: r.target, end, rate, pcm: toInt16(heard), n: (takes.at(-1)?.n ?? 0) + 1, createdAt: Date.now() };
     try { await saveTake(t); } catch { setUnsaved(true); toast("This device is out of space, so the take is only kept while this page is open", "bad"); }
     if (!alive.current) return;
     const all = [...takes, t], next = assignTake(sections, chosen[r.lane], t);
@@ -337,7 +376,7 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
   const restart = async () => {
     if (!confirm("Delete every take and start over? You can't get them back.")) return;
     stopPlay(); voices.current.clear(); finished.current = null;
-    await clearProject(project).catch(() => {});
+    await clearProject(home.current).catch(() => {});
     setTakes([]); setChosen({ lead: [], adlib: [] }); setMix(FRESH_MIX); setSel(0); setPos(0); setLane("lead");
   };
 
@@ -381,6 +420,29 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
     finished.current = { key: k, blob };
     return blob;
   };
+  /** They've confirmed their email and accepted the licence: swap the tagged beat for the clean one, then send the song. */
+  const unlock = async (userId: string | null) => {
+    if (!joinedAs.current) {
+      await api(`/api/v1/challenges/${challengeId}`, { method: "POST", json: { action: "join", acceptTerms: true } });
+      const { viewer } = await api<{ viewer: { entry: { removed: string | null; live: boolean; processing: boolean } | null } }>(`/api/v1/challenges/${challengeId}`);
+      if (viewer.entry?.removed) throw new Error("Your entry was removed from this challenge, so you can't enter again.");
+      if (viewer.entry?.live || viewer.entry?.processing) setEntered(true);
+      joinedAs.current = userId ?? "me";
+    }
+    setGate(false); stopPlay();
+    setProgress({ text: "Getting the clean beat", p: 0 });
+    try {
+      const clean = await fetchBeat(await quietCtx(), "guide"), old = home.current;
+      const to = userId ? draftOf(challengeId, userId) : old;
+      await realign(clean, beat!, to);
+      home.current = to;
+      if (to !== old) await dropDraft(old).catch(() => {});
+      finished.current = null;
+      await prepare(clean);
+      setTagged(false); setSendNow(true);
+    } catch (e: any) { toast(e.message || "We couldn't get the beat. Try again", "bad"); }
+    setProgress(null);
+  };
   const save = async () => {
     try {
       const blob = await make(), a = document.createElement("a");
@@ -403,6 +465,10 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
     } catch (e: any) { toast(e.message || "We couldn't finish the song. Try again", "bad"); setProgress(null); }
   };
 
+  const enterRef = useRef(enter);
+  enterRef.current = enter;
+  useEffect(() => { if (sendNow && !tagged) { setSendNow(false); void enterRef.current(); } }, [sendNow, tagged]);
+
   // ---------------- Screens
   const recording = phase === "count" || phase === "rec", locked = recording || phase === "saving", s = sections[sel];
   const steps = [["setup", "Set up"], ["record", "Record"], ["mix", challengeId ? "Mix and enter" : "Mix"]] as const;
@@ -423,6 +489,7 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
         {locked || progress ? <span /> : <Link href={back} className="btn btn-sm btn-ghost">Close</Link>}
       </header>
       <ol className="rec-steps">{steps.map(([id, name], i) => <li key={id} className={i < here ? "done" : i === here ? "now" : ""}><span>{i < here ? <IconCheck width={13} /> : i + 1}</span>{name}</li>)}</ol>
+      {tagged && <div className="notice info small">You're trying this out, so the beat has a chime on it. It goes away when you enter.</div>}
       {unsaved && <div className="notice warn small">This browser won't let us save drafts. Keep this page open until you finish.</div>}
 
       {step === "setup" && (
@@ -566,13 +633,18 @@ export function Recorder({ project, challengeId, back, beat: info, artist: artis
               </div>
             ) : (
               <>
-                {challengeId && <button className="btn btn-primary" disabled={!sung || !beat || !!busy || title.trim().length < 2 || artist.trim().length < 2} onClick={enter}>{entered ? "Replace my song" : "Enter the challenge"}</button>}
-                <button className={`btn ${challengeId ? "btn-sm" : "btn-primary"}`} disabled={!sung || !beat || !!busy} onClick={save}><IconDownload />Save a copy</button>
+                {challengeId && <button className="btn btn-primary" disabled={!sung || !beat || !!busy || title.trim().length < 2 || artist.trim().length < 2} onClick={() => (!tagged ? enter() : joinedAs.current ? unlock(joinedAs.current === "me" ? null : joinedAs.current) : setGate(true))}>{entered ? "Replace my song" : "Enter the challenge"}</button>}
+                {tagged ? <p className="muted small">When you enter, we mix your voice again on the clean beat, without the chimes. Then you can save a copy.</p> : <button className={`btn ${challengeId ? "btn-sm" : "btn-primary"}`} disabled={!sung || !beat || !!busy} onClick={save}><IconDownload />Save a copy</button>}
               </>
             )}
             <p className="muted small">Want it mixed by a person? <Link className="teal" href="/studios">Book a studio</Link></p>
           </div>
         </div>
+      )}
+      {trial && (
+        <Modal open={gate} onClose={() => setGate(false)} title="Enter the challenge" width={480}>
+          <EmailGate viewer={trial.viewer} name={artist} terms={trial.terms} cta="Enter my song" onDone={unlock} />
+        </Modal>
       )}
     </div>
   );

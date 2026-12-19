@@ -44,6 +44,8 @@ function migrate(conn: DatabaseSync) {
   addColumn("payments", "checkout_url", "TEXT");
   addColumn("challenges", "guide_asset_id", "TEXT REFERENCES assets(id)");
   addColumn("challenges", "guide_source_id", "TEXT");
+  addColumn("challenges", "tagged_asset_id", "TEXT REFERENCES assets(id)");
+  addColumn("challenges", "tagged_source_id", "TEXT");
 }
 
 // Rows are loosely typed at the SQL boundary; services shape them into typed DTOs.

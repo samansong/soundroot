@@ -473,6 +473,18 @@ CREATE TABLE IF NOT EXISTS email_verifications (
 );
 CREATE INDEX IF NOT EXISTS email_verifications_user ON email_verifications(user_id, created_at);
 
+-- Six-digit sign-in codes sent by email. Only a hash is stored; ten minutes, five tries, single use.
+CREATE TABLE IF NOT EXISTS login_codes (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS login_codes_email ON login_codes(email, created_at);
+
 -- Per-category email opt-outs. No row = email on. In-app notifications are never affected.
 CREATE TABLE IF NOT EXISTS email_prefs (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -594,7 +606,10 @@ CREATE TABLE IF NOT EXISTS challenges (
   finished_at TEXT,
   -- Compressed copy of the untagged beat for the in-browser recorder, and the master it was made from.
   guide_asset_id TEXT REFERENCES assets(id),
-  guide_source_id TEXT
+  guide_source_id TEXT,
+  -- The whole beat with the preview chime on it, for trying the recorder before joining.
+  tagged_asset_id TEXT REFERENCES assets(id),
+  tagged_source_id TEXT
 );
 CREATE INDEX IF NOT EXISTS challenges_status ON challenges(status, entries_close_at);
 -- One live challenge per beat.

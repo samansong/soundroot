@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Logo } from "@/components/icons";
+import { EmailGate } from "@/components/EmailGate";
 import { api, useAsync } from "@/components/ui";
 
 const ROLES = [
@@ -21,6 +22,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
   const router = useRouter();
   const [f, setF] = useState({ name: "", email: "", phone: "", password: "", studioName: "", roles: ["artist"] as string[] });
   const { busy, run } = useAsync();
+  const [byCode, setByCode] = useState(false);
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
   const submit = (e: React.FormEvent, override?: { email: string; password: string }) => {
     e.preventDefault();
@@ -42,7 +44,8 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
           <h2 style={{ marginTop: 8 }}>{mode === "login" ? "Welcome back" : "Join SoundzRoot"}</h2>
           <p className="muted small">{mode === "login" ? "Sign in to your studio, catalog and projects." : "One account — add more roles any time."}</p>
         </div>
-        <form className="stack" onSubmit={submit}>
+        {byCode && <EmailGate viewer={{ signedIn: false, verified: false, email: f.email }} cta="Sign in" onDone={() => { router.push(safeNext ?? "/"); router.refresh(); }} />}
+        {!byCode && <form className="stack" onSubmit={submit}>
           {mode === "signup" && (
             <>
               <label className="label">Name<input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></label>
@@ -62,9 +65,10 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
           {mode === "signup" && <label className="label">Phone <span className="hint">optional — for MoMo & reminders</span><input className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" /></label>}
           <label className="label">Password{mode === "signup" && <span className="hint">at least 10 characters</span>}<input className="input" type="password" required minLength={mode === "signup" ? 10 : 1} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>
           <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? "One moment…" : mode === "login" ? "Sign in" : "Create account"}</button>
-        </form>
+        </form>}
+        {mode === "login" && <button type="button" className="btn btn-sm btn-ghost" style={{ justifySelf: "center" }} onClick={() => setByCode(!byCode)}>{byCode ? "Use my password" : "Email me a code instead"}</button>}
         <div className="small muted" style={{ textAlign: "center" }}>
-          {mode === "login" ? <>New here? <Link className="gold" href={`/signup${safeNext ? `?next=${safeNext}` : ""}`}>Create an account</Link></> : <>Have an account? <Link className="gold" href="/login">Sign in</Link></>}
+          {mode === "login" ? <>New here? <Link className="gold" href={`/signup${safeNext ? `?next=${safeNext}` : ""}`}>Create an account</Link></> : <>Have an account? <Link className="gold" href={`/login${safeNext ? `?next=${safeNext}` : ""}`}>Sign in</Link></>}
         </div>
       </div>
       {process.env.NODE_ENV !== "production" && mode === "login" && (

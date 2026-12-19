@@ -1008,6 +1008,13 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   rejects(() => ch.submitEntry(ama, id, file(song(50)), "Too early"), 403);
   await assert.rejects(ch.challengeGuide(ama, id), (e: any) => e.status === 403); // the recorder's copy of the beat is for joined artists only
   await assert.rejects(ch.challengeGuide(null, id), (e: any) => e.status === 401);
+  // Anyone can try the recorder on the tagged beat: the whole song, made once, never the master.
+  await ch.taggedGuide(id);
+  const taggedRow = one("SELECT tagged_asset_id t FROM challenges WHERE id=?", id);
+  await ch.taggedGuide(id);
+  assert.equal(one("SELECT tagged_asset_id t FROM challenges WHERE id=?", id).t, taggedRow.t);
+  assert.notEqual(taggedRow.t, one("SELECT master_asset_id m FROM beats WHERE id=?", bid).m);
+  assert.ok(one("SELECT size n FROM assets WHERE id=?", taggedRow.t).n > 22050 * 2 * 45);
   for (const a of [ama, yaw, esi]) ch.joinChallenge(a, id, true);
   ch.joinChallenge(ama, id, true); // joining twice is harmless
   assert.equal(ch.getChallenge(ama, id).counts.joined, 3);
@@ -1112,6 +1119,8 @@ test("Beat challenge: join, download, enter, blind pair votes, producer picks fr
   if (guideId !== master) assert.equal(one("SELECT 1 FROM assets WHERE id=?", guideId), undefined);
   assert.ok(one("SELECT 1 FROM assets WHERE id=?", master));
   await assert.rejects(ch.challengeGuide(ama, id), (e: any) => e.status === 409);
+  await assert.rejects(ch.taggedGuide(id), (e: any) => e.status === 409);
+  assert.equal(one("SELECT 1 FROM assets WHERE id=?", taggedRow.t), undefined);
   // Only the producer and the winner see each other's email.
   assert.deepEqual([producer, ama, esi, null].map((a) => ch.getChallenge(a, id).viewer.contactEmail), [ama.email, producer.email, null, null]);
   catalog.setBeatStatus(producer, bid, "unpublish"); // free to change again
@@ -1156,4 +1165,89 @@ test("Jobs cut off by a restart are picked up again, but old emails aren't re-se
   run("DELETE FROM jobs WHERE id='cut-email-new'");
   await drain();
   assert.equal(status("cut-song"), "done");
+});
+
+test("Email codes: join or sign in without a password, with limits, and no way to keep a hijacked account", async () => {
+  const id = await import("../src/server/modules/identity.ts");
+  const account = await import("../src/server/modules/account.ts");
+  const { actorFromToken } = await import("../src/server/auth.ts");
+  const enter = (email: string, code: string, extra: object = {}, actor: any = null) => id.verifyCode(actor, { email, code, ...extra });
+  const userOf = (email: string) => one("SELECT * FROM users WHERE email=?", email);
+
+  // A new address gets a confirmed artist account with no password.
+  const c1 = id.issueLoginCode("guest@code.test").code;
+  assert.ok(!JSON.stringify(all("SELECT * FROM login_codes")).includes(`"${c1}"`)); // only a hash is kept
+  const r1 = enter(" Guest@Code.test", `${c1.slice(0, 3)} ${c1.slice(3)}`, { name: "Nana Guest" });
+  assert.equal(r1.isNew, true);
+  const guest = actorFromToken(r1.session!.token)!;
+  assert.deepEqual([guest.name, guest.emailVerified, guest.roles], ["Nana Guest", true, ["artist"]]);
+  rejects(() => enter("guest@code.test", c1), 400); // works once
+  rejects(() => id.login({ email: "guest@code.test", password: "none" }, "t"), 401);
+  // They can add a password later, and need it from then on.
+  assert.equal(account.getAccount(guest).hasPassword, false);
+  rejects(() => account.changeEmail(guest, { email: "new@code.test", password: "x" }), 400);
+  account.changePassword(guest, { next: "a-long-password" }, r1.session!.token);
+  assert.equal(account.getAccount(guest).hasPassword, true);
+  rejects(() => account.changePassword(guest, { next: "another-password" }), 401);
+  assert.ok(id.login({ email: "guest@code.test", password: "a-long-password" }, "t").session);
+  // Coming back with a code keeps the password.
+  assert.equal(enter("guest@code.test", id.issueLoginCode("guest@code.test").code).isNew, false);
+  assert.ok(id.login({ email: "guest@code.test", password: "a-long-password" }, "t").session);
+
+  // Five tries, newest code only, ten minutes.
+  const wrong = (c: string) => String((Number(c) + 1) % 1_000_000).padStart(6, "0");
+  const c2 = id.issueLoginCode("tries@code.test").code;
+  for (let i = 0; i < 5; i++) rejects(() => enter("tries@code.test", wrong(c2)), 400);
+  rejects(() => enter("tries@code.test", c2), 400);
+  const c3 = id.issueLoginCode("tries@code.test").code, c4 = id.issueLoginCode("tries@code.test").code;
+  if (c3 !== c4) rejects(() => enter("tries@code.test", c3), 400);
+  run("UPDATE login_codes SET expires_at=? WHERE email=?", "2020-01-01T00:00:00.000Z", "tries@code.test");
+  rejects(() => enter("tries@code.test", c4), 400);
+  assert.equal(userOf("tries@code.test"), undefined);
+
+  // Someone signs up with an address that isn't theirs. When its owner confirms it, the first person is locked out.
+  const squat = id.signup({ name: "Not Them", email: "owner@code.test", password: "squatters-password", roles: ["artist"] });
+  enter("owner@code.test", id.issueLoginCode("owner@code.test").code);
+  assert.equal(actorFromToken(squat.session.token), null);
+  rejects(() => id.login({ email: "owner@code.test", password: "squatters-password" }, "t"), 401);
+  // But confirming from the browser that is signed in keeps the password and the session.
+  const own = id.signup({ name: "Really Me", email: "me@code.test", password: "my-own-password", roles: ["artist"] });
+  const me = enter("me@code.test", id.issueLoginCode("me@code.test").code, {}, actorFromToken(own.session.token));
+  assert.equal(me.session, null);
+  assert.equal(actorFromToken(own.session.token)!.emailVerified, true);
+  assert.ok(id.login({ email: "me@code.test", password: "my-own-password" }, "t").session);
+
+  // Admins always need their password.
+  mk("boss@code.test", ["admin"]);
+  rejects(() => enter("boss@code.test", id.issueLoginCode("boss@code.test").code), 403);
+
+  // Asking for codes: bad addresses refused, a pause between codes, a cap per address.
+  await assert.rejects(id.requestCode({ email: "nope" }, "ip"), (e: any) => e.status === 400);
+  assert.deepEqual(await id.requestCode({ email: "Ask@code.test" }, "ip"), { sent: true, email: "ask@code.test" });
+  await assert.rejects(id.requestCode({ email: "ask@code.test" }, "ip"), (e: any) => e.status === 429);
+  for (let i = 0; i < 4; i++) id.issueLoginCode("ask@code.test");
+  run("UPDATE login_codes SET created_at=? WHERE email='ask@code.test'", new Date(Date.now() - 60_000).toISOString());
+  await assert.rejects(id.requestCode({ email: "ask@code.test" }, "ip"), (e: any) => e.status === 429);
+});
+
+test("One ballot per inbox, however the address is written", async () => {
+  const ch = await import("../src/server/modules/challenges.ts");
+  assert.equal(ch.inboxOf("Ama.K+2@gmail.com"), ch.inboxOf("amak@googlemail.com"));
+  assert.equal(ch.inboxOf("ama+x@yahoo.com"), "ama@yahoo.com");
+  assert.notEqual(ch.inboxOf("a.ma@yahoo.com"), ch.inboxOf("ama@yahoo.com"));
+  const t = new Date().toISOString(), later = new Date(Date.now() + 86_400_000).toISOString();
+  const old = one("SELECT * FROM challenges LIMIT 1"), id = crypto.randomUUID();
+  run("INSERT INTO challenges (id,beat_id,host_user_id,title,prize_license_version_id,status,entries_close_at,voting_close_at,judge_by_at,created_at) VALUES (?,?,?,?,?,'voting',?,?,?,?)", id, old.beat_id, old.host_user_id, "Ballots", old.prize_license_version_id, t, later, later, t);
+  const asset = one("SELECT id FROM assets LIMIT 1").id;
+  for (const n of ["s1", "s2"]) run("INSERT INTO challenge_entries (id,challenge_id,user_id,title,artist_name,stream_asset_id,hue,art_seed,created_at) VALUES (?,?,?,?,?,?,1,1,?)", `${n}-${id}`, id, mk(`${n}@ballot.test`, ["artist"]).id, n, n, asset, t);
+  const vote = (who: any) => {
+    const p = ch.nextPair(who, id) as any;
+    run("UPDATE challenge_matchups SET served_at=? WHERE id=?", new Date(Date.now() - 60_000).toISOString(), p.id);
+    return ch.voteOnPair(who, p.id, { choice: "a", heardA: 21_000, heardB: 21_000 });
+  };
+  const [a, b, c] = ["kofi@ballot.test", "kofi+two@ballot.test", "esi@ballot.test"].map((e) => mk(e, ["artist"]));
+  vote(a);
+  rejects(() => ch.nextPair(b, id), 403);
+  vote(c);
+  assert.equal((ch.nextPair(a, id) as any).done, true); // the first account carries on as normal
 });

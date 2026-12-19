@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChallengeView } from "@/server/modules/challenges";
 import { Artwork } from "@/components/Artwork";
 import { IconCheck, IconDownload, IconImage, IconMic, IconPause, IconPlay, IconStar, IconUpload } from "@/components/icons";
+import { EmailGate } from "@/components/EmailGate";
 import { player, usePlayer } from "@/components/player-store";
 import { api, Modal, uploadWithProgress, useAsync, useToast } from "@/components/ui";
 import { fmtTime, Waveform } from "@/components/visuals";
@@ -19,8 +20,8 @@ type Reveal = { a: { entryId: string; title: string; artist: string }; b: { entr
 export function ActionPanel({ c }: { c: ChallengeView }) {
   const v = c.viewer;
   const router = useRouter();
-  const { busy, run } = useAsync();
-  const [accept, setAccept] = useState(false);
+  const toast = useToast();
+  const [own, setOwn] = useState(false);
 
   // The page moves on by itself when the clock runs out or an upload finishes processing.
   const next = c.status === "open" ? c.entriesCloseAt : c.status === "voting" ? c.votingCloseAt : null;
@@ -85,27 +86,25 @@ export function ActionPanel({ c }: { c: ChallengeView }) {
     );
   }
 
-  if (!v.signedIn) {
+  if (!v.joined) {
+    const join = async () => {
+      await api(`/api/v1/challenges/${c.id}`, { method: "POST", json: { action: "join", acceptTerms: true } });
+      toast("You're in. Download the beat and get recording", "ok");
+      router.refresh();
+    };
     return (
       <div className="card stack ch-panel">
         <div className="eyebrow">Free to enter</div>
         <h3>Put your voice on this beat</h3>
-        <p className="text-2 small">Sign in to join, download the beat and upload your song by {day(c.entriesCloseAt)}.</p>
-        <Link href={`/login?next=/challenges/${c.id}`} className="btn btn-primary">Sign in to join</Link>
-        <Link href="/signup" className="small teal" style={{ fontWeight: 700 }}>New here? Create an account</Link>
-      </div>
-    );
-  }
-
-  if (!v.joined) {
-    return (
-      <div className="card stack ch-panel">
-        <div className="eyebrow">Free to enter</div>
-        <h3>Join the challenge</h3>
-        <ul className="ch-terms">{c.terms.points.map((p) => <li key={p}>{p}</li>)}</ul>
-        {!v.verified && <div className="notice warn small">Confirm your email address first. The link is in your inbox.</div>}
-        <label className="check"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />I accept this challenge licence.</label>
-        <button className="btn btn-primary" disabled={!accept || busy || !v.verified} onClick={() => run(async () => { await api(`/api/v1/challenges/${c.id}`, { method: "POST", json: { action: "join", acceptTerms: accept } }); router.refresh(); }, "You're in. Download the beat and get recording")}>Join and get the beat</button>
+        <p className="text-2 small">Record in your browser and hear it mixed.{v.signedIn ? "" : " No account needed to try."} Like it? Enter it by {day(c.entriesCloseAt)}.</p>
+        <Link href={`/challenges/${c.id}/record`} className="btn btn-primary"><IconMic />Record on this beat</Link>
+        {own ? (
+          <div className="stack" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
+            <b>Use your own studio</b>
+            <EmailGate viewer={v} askName={!v.signedIn} terms={c.terms.points} cta="Join and get the beat" onDone={join} />
+          </div>
+        ) : <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => setOwn(true)}><IconDownload />Get the beat for my own studio</button>}
+        {!v.signedIn && <Link href={`/login?next=/challenges/${c.id}`} className="small teal" style={{ fontWeight: 700 }}>Already have an account? Sign in</Link>}
       </div>
     );
   }
@@ -228,6 +227,7 @@ export function PairVote({ c }: { c: ChallengeView }) {
   const time = usePlayer((s) => s.time);
   const playing = usePlayer((s) => s.playing);
   const last = useRef<{ id: string; t: number } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const tid = (side: "a" | "b") => `pair:${pair?.id}:${side}`;
 
   // Count only real listening: small steps forward in time, not jumps along the waveform.
@@ -254,12 +254,13 @@ export function PairVote({ c }: { c: ChallengeView }) {
   const skip = () => run(async () => { await api(`/api/v1/challenge-matchups/${pair!.id}`, { method: "POST", json: { skip: true } }); await load(); });
 
   const v = c.viewer;
-  if (!v.signedIn || !v.verified) {
+  if (!v.verified && !confirmed) {
     return (
-      <div className="card stack" style={{ justifyItems: "start" }}>
-        <h3>{v.signedIn ? "Confirm your email to vote" : "Sign in to vote"}</h3>
-        <p className="text-2 small">Every vote comes from one real account, so nobody can stuff the ballot.{v.signedIn && " The link is in your inbox."}</p>
-        {!v.signedIn && <div className="row wrap"><Link href={`/login?next=/challenges/${c.id}`} className="btn btn-primary">Sign in</Link><Link href="/signup" className="btn">Create account</Link></div>}
+      <div className="card stack" style={{ justifyItems: "stretch", maxWidth: 460 }}>
+        <h3>Confirm your email to vote</h3>
+        <p className="text-2 small">One person, one ballot, so nobody can stuff it. It takes under a minute.</p>
+        <EmailGate viewer={v} cta="Start voting" onDone={async () => { setConfirmed(true); await load(); router.refresh(); }} />
+        {!v.signedIn && <Link href={`/login?next=/challenges/${c.id}`} className="small teal" style={{ fontWeight: 700 }}>Sign in with a password</Link>}
       </div>
     );
   }

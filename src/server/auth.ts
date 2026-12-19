@@ -36,6 +36,9 @@ export function hashPassword(password: string): string {
   return `scrypt$${N}$${salt.toString("base64")}$${hash.toString("base64")}`;
 }
 
+/** Stored for people who joined with an email code and haven't chosen a password. It never matches one. */
+export const NO_PASSWORD = "none";
+
 export function verifyPassword(password: string, stored: string): boolean {
   const [alg, n, saltB64, hashB64] = stored.split("$");
   if (alg !== "scrypt") return false;
@@ -123,14 +126,14 @@ export function requireVerified(a: Actor | null): Actor {
 }
 
 /** verified: false for public sign-ups (they confirm via emailed link); seed, tests and admin bootstrap are pre-verified. */
-export function newUser(input: { email: string; name: string; password: string; phone?: string; roles: Role[]; verified?: boolean }) {
+export function newUser(input: { email: string; name: string; password: string | null; phone?: string; roles: Role[]; verified?: boolean }) {
   const id = uuid();
   insert("users", {
     id,
     email: input.email.toLowerCase().trim(),
     name: input.name.trim(),
     phone: input.phone ?? null,
-    password_hash: hashPassword(input.password),
+    password_hash: input.password === null ? NO_PASSWORD : hashPassword(input.password),
     email_verified_at: input.verified === false ? null : now(),
     created_at: now(),
   });

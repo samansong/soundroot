@@ -3,7 +3,7 @@ import fs from "node:fs";
 import sharp from "sharp";
 import { z } from "zod";
 import { one, run } from "../db.ts";
-import { type Actor, avatarUrl, destroyOtherSessions, hashPassword, requireActor, verifyPassword } from "../auth.ts";
+import { type Actor, avatarUrl, destroyOtherSessions, hashPassword, NO_PASSWORD, requireActor, verifyPassword } from "../auth.ts";
 import { badRequest, conflict, unauthorized } from "../errors.ts";
 import { audit, notify } from "../audit.ts";
 import { keyPath, putObject, scan } from "../storage.ts";
@@ -14,6 +14,7 @@ export function getAccount(actorIn: Actor | null) {
   const p = one("SELECT display_name, slug, bio, city FROM producer_profiles WHERE user_id=?", a.id);
   return {
     name: a.name, email: a.email, phone: a.phone ?? "", emailVerified: a.emailVerified, avatarUrl: a.avatarUrl, roles: a.roles,
+    hasPassword: one("SELECT password_hash h FROM users WHERE id=?", a.id)!.h !== NO_PASSWORD,
     producer: p ? { displayName: p.display_name, slug: p.slug, bio: p.bio, city: p.city } : null,
   };
 }
@@ -30,6 +31,7 @@ export function changeEmail(actorIn: Actor | null, input: unknown) {
   const a = requireActor(actorIn);
   const d = z.object({ email: z.string().trim().toLowerCase().email().max(120), password: z.string().min(1).max(200) }).parse(input);
   const u = one("SELECT password_hash, email FROM users WHERE id=?", a.id)!;
+  if (u.password_hash === NO_PASSWORD) throw badRequest("Choose a password first, then you can change your email");
   if (!verifyPassword(d.password, u.password_hash)) throw unauthorized("Your current password is incorrect");
   if (d.email === u.email) throw badRequest("That's already your email address");
   if (one("SELECT 1 FROM users WHERE email=?", d.email)) throw conflict("Another account already uses that email");
@@ -43,14 +45,15 @@ export function changeEmail(actorIn: Actor | null, input: unknown) {
 
 export function changePassword(actorIn: Actor | null, input: unknown, currentSessionToken?: string) {
   const a = requireActor(actorIn);
-  const d = z.object({ current: z.string().min(1).max(200), next: z.string().min(10, "Use at least 10 characters").max(200) }).parse(input);
+  const d = z.object({ current: z.string().max(200).default(""), next: z.string().min(10, "Use at least 10 characters").max(200) }).parse(input);
   const u = one("SELECT password_hash FROM users WHERE id=?", a.id)!;
-  if (!verifyPassword(d.current, u.password_hash)) throw unauthorized("Your current password is incorrect");
+  const first = u.password_hash === NO_PASSWORD; // joined with an email code
+  if (!first && !verifyPassword(d.current, u.password_hash)) throw unauthorized("Your current password is incorrect");
   if (d.current === d.next) throw badRequest("Choose a different password from your current one");
   run("UPDATE users SET password_hash=? WHERE id=?", hashPassword(d.next), a.id);
   destroyOtherSessions(a.id, currentSessionToken);
   audit(a.id, "account.password_change", "user", a.id);
-  queueSecurityNotice(a.email, a.name, "Your SoundzRoot password was changed", "Your password was just changed and other devices were signed out. If you didn't do this, reset your password and contact support straight away.");
+  queueSecurityNotice(a.email, a.name, first ? "A password was added to your SoundzRoot account" : "Your SoundzRoot password was changed", first ? "A password was just set and other devices were signed out. If you didn't do this, contact support straight away." : "Your password was just changed and other devices were signed out. If you didn't do this, reset your password and contact support straight away.");
   return { ok: true };
 }
 
